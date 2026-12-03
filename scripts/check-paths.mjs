@@ -14,8 +14,9 @@
  * It fails on three things:
  *   - a file in out/ outside those places;
  *   - a root file missing from out/;
- *   - a docs page that loads something (script, stylesheet, font, icon, image, share image)
- *     from outside /docs/, because those paths are the Hub's.
+ *   - a docs page, or the 404 page the Hub shows for a missing /docs/ path, that loads
+ *     something (script, stylesheet, font, icon, image, share image) from outside /docs/,
+ *     because those paths are the Hub's.
  *
  * "The switch" below means the day pelican.dev's DNS points at the Hub (router/README.md,
  * "Production: the Hub on Forge"). Until then Netlify serves this whole build.
@@ -123,6 +124,11 @@ export function pathsLoadedOutsideDocs(html) {
   return outside;
 }
 
+/** The pages pelican.dev shows from this build: every docs page, and 404.html for a missing /docs/ path. */
+export function servedPages(files) {
+  return files.filter((file) => (file.startsWith('docs/') && file.endsWith('.html')) || file === '404.html');
+}
+
 function walk(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -149,7 +155,7 @@ function main(outDir) {
 
   // Each bad path once, with the first page that loads it.
   const loadedOutside = new Map();
-  for (const file of files.filter((f) => f.startsWith('docs/') && f.endsWith('.html'))) {
+  for (const file of servedPages(files)) {
     for (const path of pathsLoadedOutsideDocs(readFileSync(join(outDir, file), 'utf8'))) {
       if (!loadedOutside.has(path)) loadedOutside.set(path, file);
     }
@@ -176,7 +182,7 @@ function main(outDir) {
   }
   if (loadedOutside.size) {
     failed = true;
-    console.error(`\nDocs pages load ${loadedOutside.size} path(s) outside /docs/ (the Hub's after the switch):`);
+    console.error(`\nDocs pages (or the 404 page) load ${loadedOutside.size} path(s) outside /docs/ (the Hub's after the switch):`);
     printList([...loadedOutside].map(([path, file]) => `${path}  (first seen in ${file})`));
   }
 
