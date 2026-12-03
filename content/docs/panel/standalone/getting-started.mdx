@@ -63,6 +63,19 @@ If you want to use MySQL, MariaDB or PostgreSQL for the panel database make sure
 
 Finally, for some commands during the installation you need `curl`, `tar` and `unzip`.
 
+### Installing PHP
+
+On Ubuntu, PHP 8.5 comes from the `ppa:ondrej/php` repository. These commands add it and install PHP with the extensions above, and `curl`, `tar` and `unzip`:
+
+```sh
+sudo apt -y install software-properties-common curl tar unzip
+sudo add-apt-repository -y ppa:ondrej/php
+sudo apt -y update
+sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}
+```
+
+The repository is for Ubuntu. On other systems, install PHP 8.5 or 8.4 and the same extensions from your system's packages. Check the version with `php -v`.
+
 <Admonition type="warning">
     Please make sure you installed **all** needed dependencies before continuing!
 </Admonition>

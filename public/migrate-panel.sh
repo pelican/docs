@@ -77,7 +77,7 @@ else
   elif version_ge "$ptero_version" "$MIN_PTERODACTYL"; then
     ok "Pterodactyl $ptero_version"
   else
-    fail "Pterodactyl $ptero_version is too old. Update to $MIN_PTERODACTYL or newer first: https://pterodactyl.io/panel/1.0/updating.html"
+    fail "Pterodactyl $ptero_version is too old. Update to $MIN_PTERODACTYL or newer first: https://docs.pterodactyl.io/v1/panel/updating"
   fi
 
   app_key=$(env_get APP_KEY)

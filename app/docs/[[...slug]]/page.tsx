@@ -7,7 +7,6 @@ import {
   PageLastUpdate,
 } from 'fumadocs-ui/layouts/docs/page';
 import defaultMdxComponents from 'fumadocs-ui/mdx';
-import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { githubEditUrl, source } from '@/lib/source';
@@ -17,6 +16,7 @@ import { PageActions } from '@/components/docs/page-actions';
 import { markdownPath, SITE_URL } from '@/lib/llms';
 import { resolveDocsHref } from '@/lib/docs-href';
 import { firstCommitDate } from '@/lib/git-dates';
+import { docsFolders } from '@/lib/docs-folders';
 
 export const dynamicParams = false;
 
@@ -105,6 +105,5 @@ function docsDescription(title: string, description?: string) {
 
 /** The top docs folder a page sits in ("Panel", "Wings", "Guides", "Eggs"), for the article's section. */
 function docsSection(url: string) {
-  const [top] = getBreadcrumbItems(url, source.pageTree);
-  return typeof top?.name === 'string' ? top.name : undefined;
+  return docsFolders(url)[0];
 }

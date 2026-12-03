@@ -3,11 +3,11 @@ title: "Troubleshooting"
 description: "Diagnose common Pelican problems: panel 500 errors and logs, Wings connection issues, schedules not running, file uploads and plugin removal."
 ---
 
-Start here when something in Pelican doesn't work. This page shows where to find the Panel's logs and how to fix common Panel errors, Wings connection problems, schedules that don't run, failing file uploads and plugins that won't uninstall.
+Start here when something in Pelican doesn't work. This page shows where to find the Panel's logs and how to fix common Panel errors, a Panel running in Docker, Wings connection problems, schedules that don't run, failing file uploads and plugins that won't uninstall.
 
 ## Panel errors
 
-If you see a `500 | SERVER ERROR` or `An unexpected error was encountered while processing this request` you have to check your panel logs by running the following command.
+If you see a `500 | SERVER ERROR` or `An unexpected error was encountered while processing this request` you have to check your panel logs by running the following command. With Docker, see [Panel in Docker](#panel-in-docker) instead.
 
 ```sh
 tail -n 1000 /var/www/pelican/storage/logs/laravel-$(date +%F).log | grep "\[$(date +%Y)"
@@ -28,7 +28,7 @@ tail -n 1000 /var/www/pelican/storage/logs/laravel-$(date +%F).log | grep "\[$(d
 
 ### Wrong file permissions
 
-If the command above doesn't return anything, you most likely have incorrect file permissions . So you first need to fix that.  
+If the command above doesn't return anything, you most likely have incorrect file permissions. So you first need to fix that.  
 You can set the correct permissions by running `sudo chmod -R 755 /var/www/pelican/storage/* /var/www/pelican/bootstrap/cache/`. Also make sure that your panel files are owned by the correct user.
 
 <Tabs groupId="webserver">
@@ -49,19 +49,52 @@ You can set the correct permissions by running `sudo chmod -R 755 /var/www/pelic
     </TabItem>
 </Tabs>
 
+## Panel in Docker
+
+Installed with the install script? See [When something doesn't work](/docs/panel/install#when-something-doesnt-work) for its commands.
+
+With Docker Compose, run these in the folder with your `compose.yml`:
+
+```sh
+docker compose ps                # is the panel container running?
+docker compose logs -f panel     # its output: startup, Caddy, PHP and the queue worker
+docker compose exec panel sh     # a shell inside the container, in /var/www/html
+docker compose restart panel     # restart it
+```
+
+The Panel's own log, as in [Panel errors](#panel-errors):
+
+```sh
+docker compose exec panel sh -c 'tail -n 1000 storage/logs/laravel-$(date +%F).log'
+```
+
+Inside the container:
+
+| Path | What it is |
+|:-----|:-----------|
+| `/pelican-data/.env` | The Panel's settings and its `APP_KEY` (`/var/www/html/.env` links to it) |
+| `/pelican-data/database/database.sqlite` | The SQLite database |
+| `/pelican-data/storage` | Uploaded avatars, fonts and icons |
+| `/var/www/html/storage/logs` | The Panel's logs |
+| `/var/www/html/plugins` | Plugins |
+
+`/pelican-data`, the logs and the plugins are Docker volumes (`pelican-data`, `pelican-logs` and `pelican-plugins` in the [Compose file](/docs/panel/install#create-composeyml)), so they survive restarts and updates. After editing `.env`, restart the container so every process, the queue worker included, reads it again.
+
+If the container stops right after starting with `https` in `APP_URL`, set `LE_EMAIL`, see [Set Required Environment Variables](/docs/panel/install#set-required-environment-variables).
+
 ## Wings connection issues
 
 ### Check the wings service
 
 First you should make sure that the wings service is running. To do that run `systemctl status wings`.  
-It should say that the service is active and running. If its in a failed state run `sudo wings diagnostics` to check the wings logs for errors.
+It should say that the service is active and running. If it's in a failed state run `sudo wings diagnostics` to check the wings logs for errors.
 
 <details>
     <summary>Common errors</summary>
 
     * `open /etc/letsencrypt/live/_____________/fullchain.pem: no such file or directory`: The SSL certificate for wings is missing, see [this guide](./ssl) for creating a SSL certificate.
     * `Pool overlaps with other one on this address space`: You already have a docker network using the default subnet. (`172.18.0.0/16`) Change the subnet in your wings config file and use `systemctl stop wings && docker network rm pelican_nw && systemctl start wings` to apply the change.
-    * `Error response from Panel: AccessDeniedHttpException: You are not authorized to access this resource. (HTTP/403)`: Your wings token is wrong, you need [update the token in your config.yml file](../wings/install#configure)
+    * `Error response from Panel: AccessDeniedHttpException: You are not authorized to access this resource. (HTTP/403)`: Your wings token is wrong, you need to [update the token in your config.yml file](../wings/install#configure)
     * `Error response from Panel: _MissingResponseCode: No error response returned from API endpoint`: Your panel is not responding correctly. This usually happens when Cloudflare is blocking the connection. In that case make sure your wings ip is added to the Cloudflare firewall. If you aren't using Cloudflare it might be some other CDN/ DDoS protection service or your provider.
     * `remote: could not unmarshal response: invalid character '<' looking for beginning of value`: This is basically the same error as above: Cloudflare is blocking the connection.
 </details>
@@ -108,7 +141,7 @@ In both cases it should output this when wings is reachable:
 
 ### Check node settings
 
-If the connection checks above were both successfull you might have misconfigured the Node settings in the Panel.  
+If the connection checks above were both successful you might have misconfigured the Node settings in the Panel.  
 Make sure that your Node FQDN/ IP, Port and Scheme (HTTP/ HTTPS) is correct.
 
 When using a reverse proxy you might have different external and internal ports for Wings. (e.g. `80` internally and `443` externally)  
@@ -123,6 +156,8 @@ If your Schedules are stuck on `Processing` or don't execute the tasks check the
 * Is your queue worker service using the correct PHP version? (`php -v`)
 * Is your cronjob setup correctly? `crontab -l -u www-data` (where `www-data` is your webserver user) should show the following entry:  
 `* * * * * php /var/www/pelican/artisan schedule:run >> /dev/null 2>&1`
+
+With Docker, the container runs the queue worker and the schedule itself. Check `docker compose logs panel` for their errors.
 
 If your queue worker service is not running you can also check the panel logs for errors.
 
@@ -148,7 +183,9 @@ Navigate to the root application directory: `/var/www/pelican/` and run this com
 php artisan p:plugin:uninstall
 ```
 It will ask for which plugin you want to remove and if you want to delete its data.
-Uninstalling may take a few seconds
+Uninstalling may take a few seconds.
+
+With Docker, run it in the container instead: `docker compose exec panel php artisan p:plugin:uninstall`. The permission fix below is for a standalone install.
 
 After all this, try visiting the plugins page on the admin dashboard. If you see any 500 error, setup permissions back running this command on the root directory (`/var/www/pelican/`):
 <Tabs groupId="webserver">
@@ -168,3 +205,9 @@ After all this, try visiting the plugins page on the admin dashboard. If you see
         ```
     </TabItem>
 </Tabs>
+
+## Still stuck?
+
+- Read the [FAQ](https://pelican.dev/faq/).
+- Search the issues on GitHub for the [Panel](https://github.com/pelican/panel/issues) and [Wings](https://github.com/pelican/wings/issues), or open one with the steps to reproduce and the relevant logs.
+- Ask on [Discord](https://discord.gg/pelican-panel).

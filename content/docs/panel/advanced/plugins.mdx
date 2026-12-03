@@ -9,6 +9,10 @@ Plugins allow you to add new functionality to the panel without modifying any pa
     The plugin system is still in development and features might be missing!
 </Admonition>
 
+<Admonition type="info" title="Panel in Docker?">
+    Run the `php artisan` commands on this page in the container. With [Docker Compose](/docs/panel/install#docker-compose), that's `docker compose exec panel php artisan ...`, as shown below. With the [install script](/docs/panel/install#the-install-script), use `docker exec -it $(docker ps -q -f name=pelican_panel) php artisan ...`.
+</Admonition>
+
 ## Install a Plugin
 
 <Tabs groupId="method">
@@ -19,11 +23,19 @@ Plugins allow you to add new functionality to the panel without modifying any pa
     </TabItem>
     <TabItem value="manually" label="Manually">
         Move the plugin folder to `plugins` inside your panel directory (`/var/www/pelican/plugins` by default). Then run `php artisan p:plugin:install` inside your panel directory and select the new plugin.
+
+        With Docker, the plugins folder is `/var/www/html/plugins` in the container. Copy the plugin folder in, give it to the container's `www-data` user, then install it:
+
+        ```sh
+        docker compose cp my-plugin panel:/var/www/html/plugins/
+        docker compose exec -u root panel chown -R www-data:www-data /var/www/html/plugins/my-plugin
+        docker compose exec panel php artisan p:plugin:install
+        ```
     </TabItem>
 </Tabs>
 
 <Admonition type="info" title="Need some plugins?">
-    You can find various official and third party plugins on the [Hub plugin marketplace](https://hub.pelican.dev/plugins)!  
+    You can find various official and third party plugins on the [Hub plugin marketplace](https://pelican.dev/plugins)!  
     Also check out our [Plugins repo](https://github.com/pelican/plugins)! It contains free and open source plugins created by the Pelican team.
 </Admonition>
 
@@ -39,6 +51,8 @@ For one-click updates to work the plugin needs to have a [update url](#update-ur
     </TabItem>
     <TabItem value="manually" label="Manually">
         Run `php artisan p:plugin:update` inside your panel directory (`/var/www/pelican` by default) and select the plugin you want to update.
+
+        With Docker: `docker compose exec panel php artisan p:plugin:update`
     </TabItem>
 </Tabs>
 
@@ -52,6 +66,8 @@ For one-click updates to work the plugin needs to have a [update url](#update-ur
     </TabItem>
     <TabItem value="manually" label="Manually">
         Run `php artisan p:plugin:uninstall` inside your panel directory (`/var/www/pelican` by default) and select the plugin you want to uninstall.
+
+        With Docker: `docker compose exec panel php artisan p:plugin:uninstall`
     </TabItem>
 </Tabs>
 
@@ -61,7 +77,7 @@ For one-click updates to work the plugin needs to have a [update url](#update-ur
     You **need** at least basic [PHP](https://php.net), [Laravel](https://laravel.com) and [Filament](https://filamentphp.com) knowledge to create plugins!
 </Admonition>
 
-Run `php artisan p:plugin:make` inside your panel directory (`/var/www/pelican` by default) to create the basic files and folders for your new plugin. This will create the `plugin.json`, the main plugin file, a config file and a service provider.
+Run `php artisan p:plugin:make` inside your panel directory (`/var/www/pelican` by default) to create the basic files and folders for your new plugin. This will create the `plugin.json`, the main plugin file, a config file and a service provider. With Docker, run `docker compose exec panel php artisan p:plugin:make`.
 
 <Admonition type="info" title="Need help?">
     Visit our [Discord](https://discord.gg/pelican-panel) if you need any help when creating plugins!
@@ -415,7 +431,7 @@ To publish a plugin you only need to do two things:
 And that's it! Now you can take the zip file and share it with the world!
 
 <Admonition type="info" title="Marketplace">
-    Publish your plugins on the [Hub plugin marketplcae](https://hub.pelican.dev/plugins)! This will allow users to easily install or download your plugin.  
+    Publish your plugins on the [Hub plugin marketplace](https://pelican.dev/plugins)! This will allow users to easily install or download your plugin.  
     You can also share them in the `#share-plugins` channel in our [Discord](https://discord.gg/pelican-panel).
 </Admonition>
 
