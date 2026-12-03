@@ -344,7 +344,7 @@ const STEPS = [
   {
     title: 'Check requirements',
     body: 'A Linux server with a web server, PHP 8.4 or newer and a database. The guide lists exact versions.',
-    href: '/docs/panel/getting-started/',
+    href: '/docs/getting-started/#requirements',
     link: 'Requirements',
   },
   {
