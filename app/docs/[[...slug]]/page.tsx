@@ -10,12 +10,13 @@ import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { githubEditUrl, source } from '@/lib/source';
-import { docsBreadcrumbJsonLd, jsonLdScript, ogImage, pageMetadata, techArticleJsonLd } from '@/lib/og';
+import { docsBreadcrumbJsonLd, faqPageJsonLd, jsonLdScript, ogImage, pageMetadata, techArticleJsonLd } from '@/lib/og';
 import { getMDXComponents } from '@/mdx-components';
 import { PageActions } from '@/components/docs/page-actions';
-import { markdownPath, SITE_URL } from '@/lib/llms';
+import { markdownPath, pageMarkdown, SITE_URL } from '@/lib/llms';
 import { resolveDocsHref } from '@/lib/docs-href';
 import { firstCommitDate } from '@/lib/git-dates';
+import { plainTitle, sectionFaq } from '@/lib/faq';
 
 export const dynamicParams = false;
 
@@ -25,6 +26,13 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   if (!page) notFound();
 
   const MDX = page.data.body;
+  // Pages with `faq: true` (source.config.ts): their `##` sections as questions and answers.
+  const faq = page.data.faq
+    ? sectionFaq(
+        await pageMarkdown(page),
+        page.data.toc.filter((item) => item.depth === 2).map((item) => plainTitle(item.title)),
+      )
+    : [];
   const jsonLd = jsonLdScript(
     docsBreadcrumbJsonLd({ title: page.data.title, url: page.url }),
     techArticleJsonLd({
@@ -36,6 +44,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       lastModified: page.data.lastModified,
       published: firstCommitDate(`content/docs/${page.path}`),
     }),
+    ...(faq.length > 0 ? [faqPageJsonLd(faq, page.url)] : []),
   );
 
   return (
