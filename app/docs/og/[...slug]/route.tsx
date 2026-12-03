@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb';
 import { notFound } from 'next/navigation';
 import { docsImage, docsIndexImage, type DocsSection } from '@/lib/og-image';
 import { checkedMotif } from '@/lib/og-motifs';
+import { docsFolders } from '@/lib/docs-folders';
 import { source } from '@/lib/source';
 
 // Share images for the docs, written into out/ at build time:
@@ -24,10 +24,7 @@ export function generateStaticParams() {
  * its trail (["Advanced"]). Top-level pages sit under "Project", like the sidebar's separator.
  */
 function placeOf(url: string): { section: DocsSection; trail: string[] } {
-  const folders = getBreadcrumbItems(url, source.getPageTree())
-    .map((item) => item.name)
-    .filter((name): name is string => typeof name === 'string');
-  const [first, ...trail] = folders;
+  const [first, ...trail] = docsFolders(url);
   const section = SECTIONS.find((s) => s === first);
   return section ? { section, trail } : { section: 'Project', trail: [] };
 }

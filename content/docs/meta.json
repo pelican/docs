@@ -3,6 +3,9 @@
   "pages": [
     "index",
     "getting-started",
+    "panel/install",
+    "wings/install",
+    "panel/first-server",
     "panel",
     "wings",
     "eggs",

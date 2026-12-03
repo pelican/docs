@@ -15,6 +15,13 @@ Your game servers keep running and keep their files.
 
 - Pterodactyl 1.11.4 or newer. [Update Pterodactyl](https://docs.pterodactyl.io/v1/panel/updating) first if needed.
 - The [Panel dependencies](../panel/standalone/getting-started#dependencies), including PHP 8.4 or newer with PHP-FPM.
+- MySQL 8.4 or newer, or MariaDB 10.11 or newer. Pterodactyl also accepted older versions, so check yours on the database server (add `-u root -p` if it asks for a password):
+
+    ```sh
+    sudo mysql -e "SELECT VERSION();"
+    ```
+
+    If it's older, upgrade the database server first, following [MySQL's](https://dev.mysql.com/doc/refman/8.4/en/upgrading.html) or [MariaDB's](https://mariadb.com/docs/server/server-management/install-and-upgrade-mariadb/upgrading) upgrade guide. The migration script checks this too.
 
 ## Migrate the Panel
 

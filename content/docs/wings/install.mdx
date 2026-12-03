@@ -85,13 +85,7 @@ sudo chmod u+x /usr/local/bin/wings
 
 ### Configure
 
-Once you have installed Wings and the required components, the next step is to create a node on your installed Panel. 
-Go to your Panel administrative view, select Nodes from the sidebar, and on the right side click Create New button.
-
-After you have created a node, click on it and there will be a tab called Configuration.
-Copy the code block content, create a new file at `/etc/pelican/config.yml`, paste the content into it and save.
-
-Alternatively, you can click on the Auto Deploy Command button, copy the sh command and paste it into your terminal.
+Wings gets its configuration from a node in the Panel. [Create a node](/docs/panel/first-server#create-a-node) for this machine, then copy its configuration to `/etc/pelican/config.yml` or run its **Auto Deploy Command**, as in [Configure Wings](/docs/panel/first-server#configure-wings). Then come back here to start Wings.
 
 <Admonition type="warning" title="Using ssl?">
     If your Panel is using SSL, then Wings must also use SSL.  
@@ -99,17 +93,21 @@ Alternatively, you can click on the Auto Deploy Command button, copy the sh comm
     See [Creating SSL Certificates](../guides/ssl) documentation page for how to create these certificates before continuing.
 </Admonition>
 
+<Admonition type="info" title="Panel installed with Docker Compose on this machine?">
+    The Panel's container publishes ports 80 and 443, so certbot's HTTP challenge, which needs port 80, can't run here.
+    Get Wings' certificate with a DNS challenge instead, as in [Creating SSL Certificates](../guides/ssl).
+    The [install script](/docs/panel/install#wings-on-the-same-server) doesn't have this problem: its Traefik gets Wings' certificate too.
+</Admonition>
+
 ### Starting Wings
 
-To start Wings, simply run the command below, which will start it in a debug mode. 
-Once you confirmed that it is running without errors, use `CTRL+C` to terminate the process and daemonize it by following the instructions below. 
-Depending on your server's internet connection pulling and starting Wings for the first time may take a few minutes.
+First run Wings in the foreground, with `--debug` for detailed logs. Depending on your server's internet connection, starting it for the first time may take a few minutes.
 
 ```sh
 sudo wings --debug
 ```
 
-You may optionally add the `--debug` flag to run Wings in debug mode.
+Once it runs without errors, stop it with `CTRL+C` and run it as a service as shown below.
 
 ### Daemonizing (using systemd)
 
@@ -138,8 +136,14 @@ RestartSec=5s
 WantedBy=multi-user.target
 ```
 
-Then, run the commands below to reload systemd and start Wings.
+Then reload systemd, so it reads the new file, and start Wings now and on every boot:
 
 ```sh
+sudo systemctl daemon-reload
 sudo systemctl enable --now wings
 ```
+
+## Next Steps
+
+Wings is running. Now [create your first server](/docs/panel/first-server): open Wings' ports, add allocations, import an egg and create the server.
+If Wings doesn't start or the Panel can't reach it, see [Wings connection issues](/docs/guides/troubleshooting#wings-connection-issues).
