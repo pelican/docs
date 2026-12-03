@@ -1,6 +1,6 @@
 /** Links that appear in more than one place (nav, homepage, footer). */
 export const links = {
-  install: '/docs/panel/getting-started/',
+  install: '/docs/panel/install/#the-install-script',
   wings: '/docs/wings/install/',
   webserver: '/docs/panel/webserver-config/',
   ssl: '/docs/guides/ssl/',
