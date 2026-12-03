@@ -302,7 +302,6 @@ export function llmsTxt(): string {
     '## Optional',
     '',
     '- [Source code](https://github.com/pelican/panel): the Panel on GitHub',
-    '- [Hub API](https://hub.pelican.dev/docs/api): API for the plugin and egg hub',
     '',
   );
 
