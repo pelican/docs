@@ -39,7 +39,7 @@ TUNNEL_TOKEN=paste-your-tunnel-token-here
 
 Then create `compose.yml` next to it:
 
-```yml {14-17} title="compose.yml"
+```yml {14-16} title="compose.yml"
 services:
   panel:
     image: ghcr.io/pelican/panel:latest
@@ -54,7 +54,6 @@ services:
     environment:
       XDG_DATA_HOME: /pelican-data
       APP_URL: "https://panel.example.com"
-      ADMIN_EMAIL: "USEYOUROWNEMAILHERE@example.com"
       BEHIND_PROXY: "true"
       TRUSTED_PROXIES: "172.20.0.0/16"
 

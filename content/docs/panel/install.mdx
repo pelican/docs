@@ -213,7 +213,7 @@ services:
     environment:
       XDG_DATA_HOME: /pelican-data
       APP_URL: "http://localhost"
-      ADMIN_EMAIL: "USEYOUROWNEMAILHERE@example.com"
+      LE_EMAIL: "USEYOUROWNEMAILHERE@example.com"
 
 volumes:
   pelican-data:
@@ -231,7 +231,8 @@ networks:
 
 1. Set `APP_URL` to the base URL your panel will be reachable on, including the protocol (https:// or http://) and port. 
     - Note that Caddy, the integrated webserver, will serve a 308 redirect to any requests on port 80 if the `APP_URL` begins with `https://`. If your final site will be reachable over HTTPS but TLS (SSL) will be handled and terminated by an upstream server, such as a reverse proxy, see [Reverse Proxy Configuration](#reverse-proxy-configuration).
-2. Set the `ADMIN_EMAIL` to your email address. Caddy will use this email address to generate a LetsEncrypt SSL certificate if you are serving via HTTPS.
+2. Set `LE_EMAIL` to your email address. When `APP_URL` starts with `https://`, Caddy uses it to get a Let's Encrypt certificate, and the container stops at startup if it's missing (unless `BEHIND_PROXY` is `"true"`, see [Reverse Proxy Configuration](#reverse-proxy-configuration)).
+    - Older versions of this guide called it `ADMIN_EMAIL`. The container doesn't read that name, so rename it in your `compose.yml`.
 
 Now, close and save changes to `compose.yml`. 
 
@@ -245,11 +246,13 @@ docker compose up -d
 
 ### Back Up Your Encryption Key
 
-The first time the container starts, it will generate an `APP_KEY` which is used as an encryption key. This will be saved automatically, but you should save a copy in a secure place in case you need it later.
+The first time the container starts, it generates an `APP_KEY`, the key that encrypts parts of your Panel's data. It's written to `/pelican-data/.env` in the `pelican-data` volume. Print it:
 
 ```sh
-docker compose logs panel | grep 'Generated app key:'
+docker compose exec panel grep APP_KEY /pelican-data/.env
 ```
+
+Copy the line somewhere safe, off the server. If the key is lost, that data can't be recovered, **even with database backups**.
 
 ### Installing
 
@@ -316,7 +319,7 @@ services:
     environment:
       XDG_DATA_HOME: /pelican-data
       APP_URL: "http://localhost"
-      ADMIN_EMAIL: "USEYOUROWNEMAILHERE@example.com"
+      LE_EMAIL: "USEYOUROWNEMAILHERE@example.com"
 
 volumes:
   pelican-data:
@@ -403,7 +406,6 @@ services:
       APP_URL: "https://panel.example.com"
       BEHIND_PROXY: "true"
       TRUSTED_PROXIES: "127.0.0.1,172.17.0.1,172.20.0.1" # Change to the IP(s) of your proxy. These defaults cover a proxy on the same host
-      ADMIN_EMAIL: "USEYOUROWNEMAILHERE@example.com"
 
 volumes:
   pelican-data:
