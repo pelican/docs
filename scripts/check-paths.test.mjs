@@ -2,7 +2,7 @@
 // How check-paths sorts the build's files, and which page loads count as outside /docs/.
 import { describe, expect, test } from 'bun:test';
 import { ROOT_FILES } from '../router/paths.mjs';
-import { matches, pathsLoadedOutsideDocs, sortFiles } from './check-paths.mjs';
+import { matches, pathsLoadedOutsideDocs, servedPages, sortFiles } from './check-paths.mjs';
 
 test('list entries: a folder, a prefix ending in *, or one file', () => {
   expect(matches('eggs/paper/index.html', 'eggs/')).toBe(true);
@@ -36,6 +36,11 @@ describe('sortFiles', () => {
     expect(stray).toEqual(['plugins/index.html']);
     expect(missing).toEqual(ROOT_FILES.filter((name) => name !== 'llms.txt'));
   });
+});
+
+test('the pages checked for loads: every docs page and the 404 page, not the landing pages', () => {
+  const files = ['docs/index.html', 'docs/panel/update/index.html', 'docs/search.json', '404.html', '404/index.html', 'index.html', 'faq/index.html'];
+  expect(servedPages(files)).toEqual(['docs/index.html', 'docs/panel/update/index.html', '404.html']);
 });
 
 describe('pathsLoadedOutsideDocs', () => {

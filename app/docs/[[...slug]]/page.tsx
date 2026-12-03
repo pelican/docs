@@ -4,18 +4,18 @@ import {
   DocsPage,
   DocsTitle,
   EditOnGitHub,
-  PageLastUpdate,
 } from 'fumadocs-ui/layouts/docs/page';
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { githubEditUrl, source } from '@/lib/source';
-import { docsBreadcrumbJsonLd, jsonLdScript, ogImage, pageMetadata, techArticleJsonLd } from '@/lib/og';
+import { docsBreadcrumbJsonLd, faqPageJsonLd, jsonLdScript, ogImage, pageMetadata, techArticleJsonLd } from '@/lib/og';
 import { getMDXComponents } from '@/mdx-components';
 import { PageActions } from '@/components/docs/page-actions';
-import { markdownPath, SITE_URL } from '@/lib/llms';
+import { markdownPath, pageMarkdown, SITE_URL } from '@/lib/llms';
 import { resolveDocsHref } from '@/lib/docs-href';
 import { firstCommitDate } from '@/lib/git-dates';
+import { plainTitle, sectionFaq } from '@/lib/faq';
 import { docsFolders } from '@/lib/docs-folders';
 
 export const dynamicParams = false;
@@ -26,6 +26,13 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   if (!page) notFound();
 
   const MDX = page.data.body;
+  // Pages with `faq: true` (source.config.ts): their `##` sections as questions and answers.
+  const faq = page.data.faq
+    ? sectionFaq(
+        await pageMarkdown(page),
+        page.data.toc.filter((item) => item.depth === 2).map((item) => plainTitle(item.title)),
+      )
+    : [];
   const jsonLd = jsonLdScript(
     docsBreadcrumbJsonLd({ title: page.data.title, url: page.url }),
     techArticleJsonLd({
@@ -37,6 +44,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       lastModified: page.data.lastModified,
       published: firstCommitDate(`content/docs/${page.path}`),
     }),
+    ...(faq.length > 0 ? [faqPageJsonLd(faq, page.url)] : []),
   );
 
   return (
@@ -68,7 +76,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       </DocsBody>
       <div className="dt-pagefoot flex flex-wrap items-center justify-between gap-4 border-t pt-6">
         <EditOnGitHub className="dt-edit" href={githubEditUrl('docs', page.path)} />
-        {page.data.lastModified && <PageLastUpdate date={page.data.lastModified} />}
+        {page.data.lastModified && <LastUpdated date={page.data.lastModified} />}
       </div>
     </DocsPage>
   );
@@ -96,6 +104,22 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
     // The page as Markdown, for AI tools (lib/llms.ts). /docs/md/… is the built file behind it.
     markdown: `${SITE_URL}${markdownPath(page)}`,
   });
+}
+
+const LAST_UPDATED = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+
+/**
+ * "Last updated on <date>" from git (lastModified in source.config.ts), in the HTML the server
+ * sends. Fumadocs' PageLastUpdate looks the same but only fills the date in after hydration, so
+ * crawlers and the first paint got "Last updated on" and nothing else. One fixed format and time
+ * zone, so the server and the browser agree.
+ */
+function LastUpdated({ date }: { date: Date }) {
+  return (
+    <p className="text-sm text-fd-muted-foreground">
+      Last updated on <time dateTime={date.toISOString()}>{LAST_UPDATED.format(date)}</time>
+    </p>
+  );
 }
 
 /** The page's frontmatter description; every page has one, this only guards a new page without it. */

@@ -28,8 +28,9 @@ run and change one without reading the others first:
 | `check-content.mjs` | Fails if a page in `content/` could run code (MDX compiles pages to JavaScript) | Before every build, and in CI | `bun run check:content` | `check-content.test.mjs` |
 | `sync-eggs.mjs` | Refreshes the egg data for the interim `/eggs` page and the homepage games strip. Uses the network and rewrites `data/eggs.json`, `public/data/eggs/`, `public/img/eggs/` and `public/img/games/` | Before every build (`--if-online`: no network keeps the saved data; a bug still fails); by hand | `bun run sync:eggs` | `sync-eggs.test.mjs` |
 | `sync-release.mjs` | Reads the latest Pelican Panel release from GitHub (version, date, link) for the homepage and `llms.txt`, into `data/release.json`. Uses the network (`GITHUB_TOKEN` if set); on any failure it prints one line and the build uses the typed values in `lib/home-data.ts` | Before every build (never fails it: 5 s timeout); by hand | `bun run sync:release` | `sync-release.test.mjs` |
-| `check-paths.mjs` | Fails if the build puts a file where pelican.dev won't serve it from this build, misses a root file, or a docs page loads something from outside `/docs/` | After every build, and in CI | `bun run check:paths` | `check-paths.test.mjs` |
+| `check-paths.mjs` | Fails if the build puts a file where pelican.dev won't serve it from this build, misses a root file, or a docs page (or the 404 page) loads something from outside `/docs/` | After every build, and in CI | `bun run check:paths` | `check-paths.test.mjs` |
 | `check-links.mjs` | Fails if a link on a docs page goes to a docs page, file or `#anchor` that isn't in the build (links to the Hub and other sites aren't checked) | After every build, and in CI | `bun run check:links` | `check-links.test.mjs` |
+| `check-indexes.mjs` | Fails if the docs sitemap, `llms.txt` (and `docs/llms.txt`) or `llms-full.txt` miss a docs page, list one twice or one that isn't built, or write a page's URL in another form than its canonical `https://pelican.dev/docs/<page>/`; also checks each page's canonical | After every build, and in CI | `bun run check:indexes` | `check-indexes.test.mjs` |
 | `pack-docs.mjs` | Packs `out/` into the folder the Hub serves on pelican.dev (docs, root files, 404 page, redirects) | Before every publish, in CI ("Publish docs build"); by hand to look at the result | `bun run pack:docs` | `pack-docs.test.mjs` |
 | `../public/install.sh` | pelican.dev/install.sh: installs Docker, a one-node Swarm, Traefik (Let's Encrypt) and the Panel, optionally Wings. A bash script for servers, not a Bun one; the tests run it in `--dry-run` | Run by people on their servers (`curl … \| sudo bash`) | `bash public/install.sh --dry-run --help` | `install-sh.test.mjs` |
 | `../router/paths.mjs` | Which paths are this build's: `/docs/*` and the root files | Imported by the scripts above and the router | (nothing to run) | `router/paths.test.mjs` |
@@ -37,7 +38,7 @@ run and change one without reading the others first:
 | `../router/worker.mjs` | The Cloudflare Worker option for later (not deployed) | Not deployed | see `router/README.md` | `router/worker.test.mjs` |
 
 `bun run build` runs the checks around Next.js: `prebuild` runs `check-content`, `sync-eggs`
-(`--if-online`) and `sync-release`, and `postbuild` runs `check-paths` and `check-links`.
+(`--if-online`) and `sync-release`, and `postbuild` runs `check-paths`, `check-links` and `check-indexes`.
 
 **The build changes tracked files.** `sync-eggs` refreshes the egg data, so after `bun run build`
 you may see changes in `data/eggs.json`, `public/data/eggs/`, `public/img/eggs/` and `public/img/games/`. Commit

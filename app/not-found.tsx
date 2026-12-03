@@ -7,11 +7,14 @@ import { links } from '@/lib/links';
 import { ogImage } from '@/lib/og';
 
 // No canonical: a 404 isn't a page to index (Next.js adds `robots: noindex` itself).
+// The Hub shows this page for a missing /docs/ path, so its share image is the docs' own card:
+// /og/home.png is the interim landing pages' and isn't served on pelican.dev (scripts/check-paths.mjs).
+const shareImage = ogImage.docs();
 export const metadata: Metadata = {
   title: 'Page not found',
   description: 'This page doesn’t exist on pelican.dev. It may have moved when the docs were rebuilt.',
-  openGraph: { type: 'website', siteName: 'Pelican', title: 'Page not found', images: [ogImage.home] },
-  twitter: { card: 'summary_large_image', title: 'Page not found', images: [ogImage.home] },
+  openGraph: { type: 'website', siteName: 'Pelican', title: 'Page not found', images: [shareImage] },
+  twitter: { card: 'summary_large_image', title: 'Page not found', images: [shareImage] },
 };
 
 /** 404, in the homepage's design. */

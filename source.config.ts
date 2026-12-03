@@ -6,13 +6,19 @@ import { transformerMetaHighlight } from '@shikijs/transformers';
 import lastModified from 'fumadocs-mdx/plugins/last-modified';
 import type { Paragraph, PhrasingContent, Root } from 'mdast';
 import { visit } from 'unist-util-visit';
+import { z } from 'zod';
 import { transformerSetup, transformerWrap } from './lib/shiki-setup';
 
 // The documentation under /docs.
 export const docs = defineDocs({
   dir: 'content/docs',
   docs: {
-    schema: frontmatterSchema,
+    schema: frontmatterSchema.extend({
+      // `faq: true` adds FAQPage markup (JSON-LD) built from the page: each `##` heading is a
+      // question, written as the problem ("Schedules not running"), and its section the answer
+      // (lib/faq.ts). For pages made of problems and their fixes, like guides/troubleshooting.
+      faq: z.boolean().optional(),
+    }),
     postprocess: {
       // Markdown of each page for /llms.txt, /llms-full.txt and /docs/….md
       // (lib/llms.ts). The JSX components come out as placeholders that

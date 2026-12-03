@@ -175,8 +175,10 @@ export function techArticleJsonLd(page: {
   lastModified?: Date;
   published?: Date;
 }) {
-  // The Organization node the Hub's home page defines (same @id), named so it also stands alone.
+  // The Organization and WebSite nodes the Hub's home page defines (same @ids,
+  // StructuredDataService in pelican/hub), named so they also stand alone.
   const pelican = { '@type': 'Organization', '@id': ORG_ID, name: SITE_NAME, url: `${SITE_URL}/` };
+  const site = { '@type': 'WebSite', '@id': WEBSITE_ID, name: SITE_NAME, url: `${SITE_URL}/` };
   return {
     '@type': 'TechArticle',
     headline: page.title,
@@ -188,7 +190,7 @@ export function techArticleJsonLd(page: {
     ...(page.section ? { articleSection: page.section } : {}),
     ...(page.published ? { datePublished: page.published.toISOString() } : {}),
     ...(page.lastModified ? { dateModified: page.lastModified.toISOString() } : {}),
-    isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: `${SITE_URL}/` },
+    isPartOf: site,
     author: pelican,
     publisher: { ...pelican, logo: `${SITE_URL}/docs/img/logo.png` },
   };

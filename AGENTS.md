@@ -21,7 +21,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   the network and rewrites `data/eggs.json`, `public/data/eggs/`, `public/img/eggs/`, `public/img/games/`: don't
   commit those unless the task is about eggs), reads the latest Panel release from GitHub (`sync:release`,
   which rewrites `data/release.json`: never commit it; on failure the build uses `lib/home-data.ts`'s typed
-  values), and checks the paths and the links after it (`check:paths`, `check:links`).
+  values), and checks the paths, the links and the page lists (sitemap, llms.txt) after it (`check:paths`,
+  `check:links`, `check:indexes`).
 - The paths this build serves on pelican.dev are in one file, `router/paths.mjs`. Change them
   there, and in the Hub's `DocsBuildService::ROOT_FILES` for the root files.
 - A new MDX component goes in `mdx-components.tsx` and in `COMPONENTS` in
