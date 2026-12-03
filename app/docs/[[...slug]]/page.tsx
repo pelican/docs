@@ -4,7 +4,6 @@ import {
   DocsPage,
   DocsTitle,
   EditOnGitHub,
-  PageLastUpdate,
 } from 'fumadocs-ui/layouts/docs/page';
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb';
@@ -68,7 +67,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       </DocsBody>
       <div className="dt-pagefoot flex flex-wrap items-center justify-between gap-4 border-t pt-6">
         <EditOnGitHub className="dt-edit" href={githubEditUrl('docs', page.path)} />
-        {page.data.lastModified && <PageLastUpdate date={page.data.lastModified} />}
+        {page.data.lastModified && <LastUpdated date={page.data.lastModified} />}
       </div>
     </DocsPage>
   );
@@ -96,6 +95,22 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
     // The page as Markdown, for AI tools (lib/llms.ts). /docs/md/… is the built file behind it.
     markdown: `${SITE_URL}${markdownPath(page)}`,
   });
+}
+
+const LAST_UPDATED = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+
+/**
+ * "Last updated on <date>" from git (lastModified in source.config.ts), in the HTML the server
+ * sends. Fumadocs' PageLastUpdate looks the same but only fills the date in after hydration, so
+ * crawlers and the first paint got "Last updated on" and nothing else. One fixed format and time
+ * zone, so the server and the browser agree.
+ */
+function LastUpdated({ date }: { date: Date }) {
+  return (
+    <p className="text-sm text-fd-muted-foreground">
+      Last updated on <time dateTime={date.toISOString()}>{LAST_UPDATED.format(date)}</time>
+    </p>
+  );
 }
 
 /** The page's frontmatter description; every page has one, this only guards a new page without it. */
