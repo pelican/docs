@@ -35,7 +35,7 @@ export function SiteHeader() {
         </Link>
         <nav className="pl-nav__links" aria-label="Main">
           <Link href="/docs/">Docs</Link>
-          <a href={`${links.hub}/plugins`}>Plugins</a>
+          <a href={links.plugins}>Plugins</a>
           <a href={links.eggs}>Eggs</a>
           <a href={links.discord}>Community</a>
           <Link href="/support/">Sponsor</Link>
