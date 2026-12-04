@@ -2,6 +2,9 @@
 id: contributors
 ---
 
+import ThemedImage from '@theme/ThemedImage';
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
 # Contributors
 
 ### Core Team
@@ -28,4 +31,11 @@ Community Staff have a darker blue username in Discord.
 
 ### Powered by
 
-[![JetBrains logo.](https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg)](https://jb.gg/OpenSource)
+<div className="powered-by">
+  <a href="https://jb.gg/OpenSource">
+    <ThemedImage alt="JetBrains" sources={{light: useBaseUrl('/img/powered-by/jetbrains.svg'), dark: useBaseUrl('/img/powered-by/jetbrains-dark.svg')}} />
+  </a>
+  <a href="https://www.vultr.com">
+    <ThemedImage alt="Vultr" sources={{light: useBaseUrl('/img/powered-by/vultr.svg'), dark: useBaseUrl('/img/powered-by/vultr-dark.svg')}} />
+  </a>
+</div>
