@@ -1,0 +1,9 @@
+{
+  "title": "Panel",
+  "defaultOpen": true,
+  "pages": [
+    "update",
+    "advanced",
+    "standalone"
+  ]
+}
