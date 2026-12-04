@@ -164,9 +164,14 @@ html[data-theme='light'] .content_node_modules--pnpm-\@docusaurus\+theme-classic
   padding: 1rem;
 }
 
-// The JetBrains logo has black lettering, so give it a light backing in dark mode
-html[data-theme='dark'] img[src$='/jetbrains.svg'] {
-  background: white;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
+.sponsors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem 3rem;
+
+  img {
+    height: 2.5rem;
+    width: auto;
+  }
 }
