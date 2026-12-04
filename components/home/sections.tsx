@@ -251,7 +251,7 @@ export function PluginsSection() {
             </p>
           </div>
           <div className="pl-plugins__actions">
-            <a href={`${links.hub}/plugins`} className="pl-btn pl-btn--sky">
+            <a href={links.plugins} className="pl-btn pl-btn--sky">
               Browse {project.plugins} plugins
             </a>
             <Link href="/docs/panel/advanced/plugins/" className="pl-textlink">
