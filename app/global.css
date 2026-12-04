@@ -1319,3 +1319,26 @@ figure.shiki {
     opacity: 0;
   }
 }
+
+/* "Powered by" sponsor logos on the contributors page: each has a light and a dark version. */
+.powered-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem 3rem;
+}
+
+.powered-by img {
+  height: 2.5rem;
+  width: auto;
+  margin: 0;
+}
+
+.powered-by__dark,
+.dark .powered-by__light {
+  display: none;
+}
+
+.dark .powered-by__dark {
+  display: inline;
+}
