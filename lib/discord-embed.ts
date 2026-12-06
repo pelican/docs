@@ -60,6 +60,7 @@ export const DISCORD_EMBED_LIMITS = {
   labelLength: 80,
   buttonUrlLength: 512,
   mediaUrlLength: 2048,
+  pictureDescriptionLength: 1024,
   textLength: 4000,
 } as const;
 
@@ -252,7 +253,7 @@ function partProblems(part: Record<string, unknown>): string[] {
     case COMPONENT.separator:
       return [];
     case COMPONENT.gallery:
-      return pictureProblems((part.items ?? []) as Picture[]);
+      return galleryProblems((part.items ?? []) as Picture[]);
     case COMPONENT.actionRow:
       return buttonRowProblems((part.components ?? []) as Record<string, unknown>[]);
     default:
@@ -260,11 +261,23 @@ function partProblems(part: Record<string, unknown>): string[] {
   }
 }
 
-function pictureProblems(pictures: Picture[]): string[] {
-  return pictures
-    .map((picture) => picture.media?.url ?? '')
-    .filter((url) => !isMediaUrl(url))
-    .map((url) => `Picture URL Discord won't show: ${url}`);
+/** A gallery holds 1 to 10 pictures, each a URL Discord can show, with a description of at most 1,024 characters. */
+function galleryProblems(pictures: Picture[]): string[] {
+  const problems: string[] = [];
+  if (pictures.length < 1 || pictures.length > DISCORD_EMBED_LIMITS.galleryItems) {
+    problems.push(`A gallery holds ${pictures.length} pictures (1 to 10).`);
+  }
+
+  for (const picture of pictures) {
+    const url = picture.media?.url ?? '';
+    if (!isMediaUrl(url)) problems.push(`Picture URL Discord won't show: ${url}`);
+
+    const description = picture.description ?? '';
+    if (description.length > DISCORD_EMBED_LIMITS.pictureDescriptionLength) {
+      problems.push(`A picture description is ${description.length} characters (at most 1024).`);
+    }
+  }
+  return problems;
 }
 
 function buttonRowProblems(row: Record<string, unknown>[]): string[] {
