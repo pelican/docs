@@ -11,7 +11,21 @@
  */
 
 /** Files served at pelican.dev's root from this build (out/<name>). The Hub has the same list. */
-export const ROOT_FILES = ['llms.txt', 'llms-full.txt', 'install.sh', 'update-panel.sh', 'migrate-panel.sh', 'migrate-wings.sh'];
+export const ROOT_FILES = [
+  'llms.txt',
+  'llms-full.txt',
+  'install.sh',
+  'update-panel.sh',
+  'migrate-panel.sh',
+  'migrate-wings.sh',
+  // The share cards of the Hub's pages (app/og), at the addresses they always had.
+  'og/home.png',
+  'og/plugins.png',
+  'og/eggs.png',
+  'og/sponsor.png',
+  'og/support.png',
+  'og/faq.png',
+];
 
 /**
  * Whether a URL path is this build's to answer. Pass `new URL(...).pathname`: already free of

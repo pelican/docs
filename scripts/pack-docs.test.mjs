@@ -92,7 +92,9 @@ describe('pack', () => {
     expect(await pack(folder, { src, toml })).toEqual({ redirects: 1, rootFiles: ROOT_FILES.length });
 
     expect(readdirSync(folder).sort()).toEqual(['404.html', 'BUILD.json', '_next', '_root', 'index.html', 'panel', 'redirects.json']);
-    expect(readdirSync(join(folder, '_root')).sort()).toEqual([...ROOT_FILES].sort());
+    // Root files in a folder (og/home.png) keep it.
+    const rootFiles = readdirSync(join(folder, '_root'), { recursive: true }).filter((name) => name.includes('.'));
+    expect(rootFiles.sort()).toEqual([...ROOT_FILES].sort());
     expect(JSON.parse(readFileSync(join(folder, 'redirects.json'), 'utf8'))).toEqual([{ from: '/docs/about', to: '/docs/contributors/', status: 301 }]);
     expect(Object.keys(JSON.parse(readFileSync(join(folder, 'BUILD.json'), 'utf8')))).toEqual(['sha', 'branch', 'built_at']);
   });

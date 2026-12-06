@@ -26,6 +26,8 @@ export const ogImage = {
   home: '/og/home.png',
   eggs: '/og/eggs.png',
   support: '/og/support.png',
+  sponsor: '/og/sponsor.png',
+  plugins: '/og/plugins.png',
   faq: '/og/faq.png',
   /** `/docs/og/image.png` for /docs/, `/docs/og/<slug segments>/image.png` for the rest (app/docs/og). */
   docs(slugs: string[] = []): string {

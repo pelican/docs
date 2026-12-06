@@ -49,10 +49,10 @@ describe('pathsLoadedOutsideDocs', () => {
       '<script src="/_next/static/app.js"></script>',
       '<link rel="stylesheet" href="/styles.css">',
       '<img src="/img/logo.png">',
-      '<meta property="og:image" content="https://pelican.dev/og/home.png">',
+      '<meta property="og:image" content="https://pelican.dev/og/unknown.png">',
     ].join('');
 
-    expect(pathsLoadedOutsideDocs(html)).toEqual(['/_next/static/app.js', '/styles.css', '/img/logo.png', '/og/home.png']);
+    expect(pathsLoadedOutsideDocs(html)).toEqual(['/_next/static/app.js', '/styles.css', '/img/logo.png', '/og/unknown.png']);
   });
 
   test('/docs/, the root files, other sites and plain links don\'t', () => {
@@ -64,6 +64,7 @@ describe('pathsLoadedOutsideDocs', () => {
       '<img src="//cdn.example.com/b.png">',
       '<a href="/plugins">Plugins</a>',
       '<script src="/llms.txt"></script>',
+      '<meta property="og:image" content="https://pelican.dev/og/home.png">',
     ].join('');
 
     expect(pathsLoadedOutsideDocs(html)).toEqual([]);
