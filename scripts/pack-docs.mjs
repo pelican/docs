@@ -17,7 +17,7 @@
  */
 import { existsSync } from 'node:fs';
 import { cp, mkdir, rm } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { ROOT_FILES } from '../router/paths.mjs';
 
 /**
@@ -57,6 +57,8 @@ export async function pack(folder, { src = 'out', toml = 'netlify.toml' } = {}) 
   await cp(join(src, '_next'), join(folder, '_next'), { recursive: true });
   await cp(join(src, '404.html'), join(folder, '404.html'));
   for (const name of ROOT_FILES) {
+    // Some are in a folder (og/home.png).
+    await mkdir(dirname(join(folder, '_root', name)), { recursive: true });
     await cp(join(src, name), join(folder, '_root', name));
   }
 

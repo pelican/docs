@@ -3,10 +3,14 @@ import { join } from 'node:path';
 import { notFound } from 'next/navigation';
 import { eggCount, FEATURED, gameBySlug, gameCount } from '@/lib/eggs';
 import { extractFaq } from '@/lib/og';
-import { eggsImage, faqImage, homeImage, supportImage } from '@/lib/og-image';
+import { eggsImage, faqImage, homeImage, pluginsImage, supportImage } from '@/lib/og-image';
 import { compareRows, plans } from '@/lib/support';
 
-// Share images for the site pages, written into out/og/ at build time.
+// Share images for the site pages, written into out/og/ at build time. pelican.dev serves them
+// at /og/<name>.png (they are root files, router/paths.mjs), and the Hub's pages use them.
+
+/** The plugin categories on pelican.dev/plugins the Plugins card shows, as the marketplace names them. */
+const PLUGIN_CATEGORIES = ['Themes', 'Languages', 'Authentication', 'Billing & WHMCS', 'Server Management', 'Game Integrations', 'Monitoring', 'Backups', 'Automation', 'Security'];
 export const dynamic = 'force-static';
 export const dynamicParams = false;
 
@@ -39,9 +43,16 @@ const IMAGES = {
         return game ? [{ name: game.name, icon: game.icon, eggs: game.eggs.length }] : [];
       }),
     }),
-  'support.png': () => supportImage({ plans: plans.map(({ name, price }, i) => ({ name, price, detail: accounts(i) })) }),
+  'sponsor.png': () => sponsorCard(),
+  // The card's old name, for links shared before the page moved to /sponsor.
+  'support.png': () => sponsorCard(),
+  'plugins.png': () => pluginsImage({ categories: PLUGIN_CATEGORIES }),
   'faq.png': async () => faqImage(await faq()),
 } as const;
+
+function sponsorCard() {
+  return supportImage({ plans: plans.map(({ name, price }, i) => ({ name, price, detail: accounts(i) })) });
+}
 
 export function generateStaticParams() {
   return Object.keys(IMAGES).map((image) => ({ image }));

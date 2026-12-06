@@ -906,7 +906,7 @@ export async function eggsImage({ eggs, games, tiles }: { eggs: number; games: n
   ));
 }
 
-/* ---- Support ----------------------------------------------------------------------- */
+/* ---- Sponsor (pelican.dev/sponsor) -------------------------------------------------- */
 
 export type SupportPlan = { name: string; price: number; detail: string };
 
@@ -917,13 +917,13 @@ export function supportImage({ plans }: { plans: SupportPlan[] }) {
     { bg: NAVY, ink: WHITE, sub: SOFT, height: 386 },
   ];
   return render(({ logo }) => (
-    <Stage theme={{ bg: PAPER, shadow: SKY, ink: NAVY }} url="pelican.dev/support" tag="Sponsor">
+    <Stage theme={{ bg: PAPER, shadow: SKY, ink: NAVY }} url="pelican.dev/sponsor" tag="Sponsor">
       <TopRow logo={logo}>
-        <Chip bg={SKY}>Support</Chip>
+        <Chip bg={SKY}>Sponsor</Chip>
       </TopRow>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 22, position: 'absolute', left: 44, top: 140, width: 380 }}>
         <div style={{ display: 'flex', flexDirection: 'column', fontFamily: DISPLAY, fontWeight: 800, fontSize: 100, lineHeight: 0.94, letterSpacing: -2, color: NAVY }}>
-          <span>Support</span>
+          <span>Sponsor</span>
           <span>Pelican</span>
         </div>
         <div style={{ display: 'flex', fontFamily: TEXT, fontWeight: 400, fontSize: 27, lineHeight: 1.3, color: MUTED }}>
@@ -957,6 +957,48 @@ export function supportImage({ plans }: { plans: SupportPlan[] }) {
             </div>
           );
         })}
+      </div>
+    </Stage>
+  ));
+}
+
+/* ---- Plugins (pelican.dev/plugins) -------------------------------------------------- */
+
+/** The plugin list's headline and a few of its categories, as tags. */
+export function pluginsImage({ categories }: { categories: string[] }) {
+  return render(({ logo }) => (
+    <Stage theme={{ bg: SKY_LIGHT, shadow: NAVY, ink: NAVY }} url="pelican.dev/plugins" tag="Plugins">
+      <TopRow logo={logo}>
+        <Chip bg={SKY}>Plugins</Chip>
+      </TopRow>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 22, position: 'absolute', left: 44, top: 150, width: 470 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', fontFamily: DISPLAY, fontWeight: 800, fontSize: 70, lineHeight: 0.98, letterSpacing: 70 * TIGHT, color: NAVY }}>
+          <span>Every plugin,</span>
+          <span>in one place.</span>
+        </div>
+        <div style={{ display: 'flex', fontFamily: TEXT, fontWeight: 400, fontSize: 27, lineHeight: 1.3, color: MUTED }}>
+          From the Pelican team and the community.
+        </div>
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignContent: 'center', gap: '16px 14px', position: 'absolute', left: 560, top: 110, bottom: 40, width: 516 }}>
+        {categories.slice(0, 10).map((name, i) => (
+          <div
+            key={name}
+            style={{
+              display: 'flex',
+              padding: '12px 18px',
+              background: i % 3 === 0 ? SKY : WHITE,
+              border: `3px solid ${NAVY}`,
+              boxShadow: `5px 5px 0 ${NAVY}`,
+              fontFamily: TEXT,
+              fontWeight: 700,
+              fontSize: 24,
+              color: NAVY,
+            }}
+          >
+            {name}
+          </div>
+        ))}
       </div>
     </Stage>
   ));
