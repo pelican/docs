@@ -17,6 +17,7 @@ import { resolveDocsHref } from '@/lib/docs-href';
 import { firstCommitDate } from '@/lib/git-dates';
 import { plainTitle, sectionFaq } from '@/lib/faq';
 import { docsFolders } from '@/lib/docs-folders';
+import { discordEmbedPath } from '@/lib/discord-embed';
 
 export const dynamicParams = false;
 
@@ -56,6 +57,8 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       footer={{ className: 'dt-pager' }}
     >
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+      {/* The Discord link preview (lib/discord-embed.ts, app/docs/embed); React hoists it into <head>. */}
+      <link rel="discord:component-embed" type="application/json" href={`${SITE_URL}${discordEmbedPath(page.slugs)}`} />
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
       <PageActions
