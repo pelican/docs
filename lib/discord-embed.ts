@@ -1,32 +1,44 @@
-// Discord component embeds: the link preview Discord shows when someone pastes a pelican.dev/docs
-// link, with link buttons under it (https://docs.discord.com/developers/link-previews/component-embeds).
+// The link preview Discord shows when someone pastes a pelican.dev/docs link: a card with the
+// page's title, share picture, a few facts and link buttons. Discord calls it a component embed
+// (https://docs.discord.com/developers/link-previews/component-embeds).
 //
-// Each docs page links its payload from the <head> with
-// <link rel="discord:component-embed" href="https://pelican.dev/docs/embed/<page>/embed.json">,
-// a static file app/docs/embed writes at build time (a <script> in the page would not reach
-// <head>; React hoists <link> there). The payload is one Components V2 Container. Discord drops
-// the whole payload when one rule fails, so discordEmbed() checks every rule first and returns
-// null when one fails; the docs route then fails the build with the problems, rather than ship a
-// payload Discord would ignore (the Open Graph card is what Discord shows without one).
+// How it gets to Discord: the build writes one card per page to /docs/embed/<page>/embed.json
+// (app/docs/embed), and each page links it from its <head> with
+// <link rel="discord:component-embed" href="…/embed.json">. A <link> rather than an inline
+// <script>, because React moves <link> tags into <head> and leaves <script> tags where they are.
+//
+// Why it checks so much: Discord ignores the whole card if one rule is broken. So discordEmbed()
+// checks every rule first and returns null when one fails, and the docs build then stops with the
+// problems, so they get fixed instead of shipped.
+//
+// The card, top to bottom:
+//
+//   Container (the card, with the sky accent on its edge)
+//   ├─ Text        "## [Title](url)" and the description
+//   ├─ Gallery     the share picture, when there is one Discord can show
+//   ├─ Text        the fact lines ("**Pelican docs**: Panel")
+//   ├─ Separator   a line above the buttons
+//   └─ Action row  up to 5 link buttons (more rows when there are more)
 import { absoluteUrl, ogImage, SITE_URL } from '@/lib/og';
 import { links } from '@/lib/links';
 
-/** A link button. `href` is a path on pelican.dev or an absolute https URL. */
+/** A link button. `href` is a path on pelican.dev or a full https URL. */
 export interface EmbedButton {
   label: string;
   href: string;
 }
 
+/** What one page's card shows. */
 export interface DiscordEmbedPage {
   title: string;
   description?: string;
-  /** The page's path; buttons back to it are left out. */
+  /** The page's path; a button back to it is left out. */
   path: string;
-  /** The share card (og:image), shown full width. */
+  /** The share picture, shown full width. */
   image?: { url: string; alt?: string };
-  /** Short fact lines under the card, in Discord markdown (`**bold**` names). */
+  /** Short facts under the picture, in Discord markdown (`**bold**` names). */
   lines?: readonly string[];
-  /** Up to 5 per row; the page's own link is dropped. */
+  /** Up to 5 per row; one back to the page itself is dropped. */
   buttons: readonly EmbedButton[];
 }
 
@@ -39,7 +51,7 @@ export const EMBED_LINKS = {
   discord: { label: 'Discord', href: links.discord },
 } as const satisfies Record<string, EmbedButton>;
 
-/** Discord's rules for a component embed, and the button limits it inherits. */
+/** Discord's limits for a card. */
 export const DISCORD_EMBED_LIMITS = {
   bytes: 3000,
   components: 40,
@@ -51,81 +63,79 @@ export const DISCORD_EMBED_LIMITS = {
   textLength: 4000,
 } as const;
 
-/** The brand sky (#38BDF8, ui/tokens.css --pl-sky) as the Container's accent. */
+/** The colour on the card's edge: the brand sky, #38BDF8 (ui/tokens.css --pl-sky). */
 export const DISCORD_ACCENT = 0x38bdf8;
 
+/** Discord's numbers for each kind of component. */
+const COMPONENT = {
+  actionRow: 1,
+  button: 2,
+  text: 10,
+  gallery: 12,
+  separator: 14,
+  container: 17,
+} as const;
+
+/** The only button style allowed in a card: a link that opens a URL. */
+const LINK_BUTTON = 5;
+
+/** The keys a button may have; any other key makes Discord ignore the whole card. */
 const BUTTON_KEYS = new Set(['id', 'type', 'url', 'style', 'label', 'emoji', 'disabled']);
+
+/** The picture and video files Discord shows. */
 const MEDIA_EXTENSION = /\.(png|gif|jpe?g|webp|avif|mp4|webm|mov)$/i;
 
-type Media = { url: string };
-type ButtonComponent = { type: 2; style: 5; label: string; url: string };
-type Component =
-  | { type: 10; content: string }
-  | { type: 12; items: { media: Media; description?: string }[] }
-  | { type: 14; divider: boolean; spacing: 1 | 2 }
-  | { type: 1; components: ButtonComponent[] };
+type Picture = { media: { url: string }; description?: string };
+type LinkButton = { type: typeof COMPONENT.button; style: typeof LINK_BUTTON; label: string; url: string };
+type Part =
+  | { type: typeof COMPONENT.text; content: string }
+  | { type: typeof COMPONENT.gallery; items: Picture[] }
+  | { type: typeof COMPONENT.separator; divider: boolean; spacing: 1 | 2 }
+  | { type: typeof COMPONENT.actionRow; components: LinkButton[] };
 
+/** The card as Discord expects it: one Container under `component`, nothing next to it. */
 export interface DiscordEmbedPayload {
-  component: { type: 17; accent_color: number; components: Component[] };
-}
-
-/** Plain text as Discord markdown shows it: no stray bold, italics, links, mentions or headings. */
-export function escapeMarkdown(text: string): string {
-  return text.replace(/[\\*_~`|[\]()<>]/g, '\\$&').replace(/^([#>-])/gm, '\\$1');
-}
-
-/** A path on pelican.dev, or an absolute URL as it is. Files keep their name (no trailing slash). */
-function siteUrl(href: string): string {
-  return /^https?:\/\//i.test(href) ? href : new URL(href, SITE_URL).toString();
-}
-
-function sameUrl(a: string, b: string): boolean {
-  const strip = (url: string) => url.replace(/#.*$/, '').replace(/\/+$/, '');
-  return strip(a) === strip(b);
-}
-
-export function buildDiscordEmbed(page: DiscordEmbedPage): DiscordEmbedPayload {
-  const pageUrl = absoluteUrl(page.path);
-  const heading = `## [${escapeMarkdown(page.title)}](${pageUrl})`;
-  const description = page.description?.trim();
-  const components: Component[] = [
-    { type: 10, content: description ? `${heading}\n${escapeMarkdown(description)}` : heading },
-  ];
-
-  // A picture Discord can't show (no file extension) is left out, so the rest still renders.
-  const imageUrl = page.image ? siteUrl(page.image.url) : '';
-  if (page.image && isMediaUrl(imageUrl)) {
-    const item: { media: Media; description?: string } = { media: { url: imageUrl } };
-    if (page.image.alt) item.description = page.image.alt;
-    components.push({ type: 12, items: [item] });
-  }
-
-  if (page.lines?.length) {
-    components.push({ type: 10, content: page.lines.join('\n') });
-  }
-
-  const buttons: ButtonComponent[] = [];
-  const seen = new Set<string>();
-  for (const button of page.buttons) {
-    const url = siteUrl(button.href);
-    if (sameUrl(url, pageUrl) || seen.has(url)) continue;
-    seen.add(url);
-    buttons.push({ type: 2, style: 5, label: button.label, url });
-  }
-  if (buttons.length) {
-    components.push({ type: 14, divider: true, spacing: 1 });
-    const perRow = DISCORD_EMBED_LIMITS.buttonsPerRow;
-    for (let i = 0; i < buttons.length; i += perRow) {
-      components.push({ type: 1, components: buttons.slice(i, i + perRow) });
-    }
-  }
-
-  return { component: { type: 17, accent_color: DISCORD_ACCENT, components } };
+  component: { type: typeof COMPONENT.container; accent_color: number; components: Part[] };
 }
 
 /**
- * The payload as the file holds it. Linked JSON needs no escaping, but the same escapes as an
- * inline <script> keep one serializer for both, and count toward Discord's byte limit.
+ * Text as Discord should show it: as plain text. Markdown characters are escaped, so a title like
+ * "**Acme** [click](…)" can't turn bold, add a link or mention someone.
+ */
+export function escapeMarkdown(text: string): string {
+  return (
+    text
+      .replace(/[\\*_~`|[\]()<>]/g, '\\$&')
+      // "#", ">" and "-" only mean something at the start of a line (heading, quote, list).
+      .replace(/^([#>-])/gm, '\\$1')
+  );
+}
+
+/** The card for a page (see the drawing at the top). */
+export function buildDiscordEmbed(page: DiscordEmbedPage): DiscordEmbedPayload {
+  const pageUrl = absoluteUrl(page.path);
+  const parts: Part[] = [titleText(page, pageUrl)];
+
+  const picture = pictureOf(page);
+  if (picture) parts.push(picture);
+
+  if (page.lines?.length) parts.push({ type: COMPONENT.text, content: page.lines.join('\n') });
+
+  const buttons = buttonsOf(page, pageUrl);
+  if (buttons.length) {
+    parts.push({ type: COMPONENT.separator, divider: true, spacing: 1 });
+    for (const row of chunk(buttons, DISCORD_EMBED_LIMITS.buttonsPerRow)) {
+      parts.push({ type: COMPONENT.actionRow, components: row });
+    }
+  }
+
+  return { component: { type: COMPONENT.container, accent_color: DISCORD_ACCENT, components: parts } };
+}
+
+/**
+ * The card as JSON. A linked file needs no escaping, but writing <, > and & as \u003c, \u003e
+ * and \u0026 keeps the output safe inside a <script> too. Those escapes count toward Discord's
+ * byte limit.
  */
 export function serializeDiscordEmbed(payload: DiscordEmbedPayload): string {
   return JSON.stringify(payload)
@@ -136,85 +146,18 @@ export function serializeDiscordEmbed(payload: DiscordEmbedPayload): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
-function isWebUrl(url: string): boolean {
-  try {
-    const { protocol } = new URL(url);
-    return protocol === 'https:' || protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
-/** An http(s) URL Discord shows as media: a known file extension, at most 2,048 characters. */
-function isMediaUrl(url: string): boolean {
-  return (
-    isWebUrl(url) && url.length <= DISCORD_EMBED_LIMITS.mediaUrlLength && MEDIA_EXTENSION.test(new URL(url).pathname)
-  );
-}
-
-/** Every rule the payload breaks; empty when Discord will render it. */
+/** Every rule the card breaks, in words; an empty list means Discord will show it. */
 export function discordEmbedProblems(payload: DiscordEmbedPayload): string[] {
-  const problems: string[] = [];
-  const root = payload.component as { type: number; components?: Record<string, unknown>[] };
-  if (Object.keys(payload).length !== 1 || root?.type !== 17) {
-    return ['The root must be one Container (type 17) under `component`.'];
+  const card = payload.component as { type?: unknown; components?: Record<string, unknown>[] } | undefined;
+  if (Object.keys(payload).length !== 1 || card?.type !== COMPONENT.container) {
+    return ['The card must be one Container under `component`, with nothing next to it.'];
   }
 
-  let count = 1;
-  let galleryItems = 0;
-  let textLength = 0;
-
-  for (const child of root.components ?? []) {
-    count += 1;
-    switch (child.type) {
-      case 10:
-        textLength += String(child.content ?? '').length;
-        break;
-      case 12: {
-        const items = (child.items ?? []) as { media?: Media; description?: string }[];
-        galleryItems += items.length;
-        for (const item of items) {
-          const url = item.media?.url ?? '';
-          if (!isMediaUrl(url)) problems.push(`Media URL Discord won't show: ${url}`);
-          textLength += (item.description ?? '').length;
-        }
-        break;
-      }
-      case 14:
-        break;
-      case 1: {
-        const row = (child.components ?? []) as Record<string, unknown>[];
-        if (row.length < 1 || row.length > DISCORD_EMBED_LIMITS.buttonsPerRow)
-          problems.push(`An action row holds ${row.length} buttons (1 to 5).`);
-        for (const button of row) {
-          count += 1;
-          const extra = Object.keys(button).filter((k) => !BUTTON_KEYS.has(k));
-          if (extra.length) problems.push(`Button keys Discord rejects: ${extra.join(', ')}`);
-          if (button.type !== 2 || button.style !== 5) problems.push('Only link buttons (type 2, style 5) are allowed.');
-          const label = String(button.label ?? '');
-          if (!label || label.length > DISCORD_EMBED_LIMITS.labelLength)
-            problems.push(`Button label must be 1 to 80 characters: "${label}"`);
-          textLength += label.length;
-          const url = String(button.url ?? '');
-          if (!isWebUrl(url) || url.length > DISCORD_EMBED_LIMITS.buttonUrlLength)
-            problems.push(`Button URL Discord won't accept: ${url}`);
-        }
-        break;
-      }
-      default:
-        problems.push(`Component type ${String(child.type)} isn't allowed.`);
-    }
-  }
-
-  if (count > DISCORD_EMBED_LIMITS.components) problems.push(`${count} components (at most 40).`);
-  if (galleryItems > DISCORD_EMBED_LIMITS.galleryItems) problems.push(`${galleryItems} gallery items (at most 10).`);
-  if (textLength > DISCORD_EMBED_LIMITS.textLength) problems.push(`${textLength} characters of text (at most 4000).`);
-  const bytes = new TextEncoder().encode(serializeDiscordEmbed(payload)).length;
-  if (bytes > DISCORD_EMBED_LIMITS.bytes) problems.push(`${bytes} bytes (at most ${DISCORD_EMBED_LIMITS.bytes}).`);
-  return problems;
+  const parts = card.components ?? [];
+  return [...parts.flatMap(partProblems), ...limitProblems(payload, parts)];
 }
 
-/** The serialized payload, or null when it would break a rule (the problems are logged). */
+/** The card as JSON, or null when it breaks a rule (the problems are logged). */
 export function discordEmbed(page: DiscordEmbedPage): string | null {
   const payload = buildDiscordEmbed(page);
   const problems = discordEmbedProblems(payload);
@@ -225,7 +168,7 @@ export function discordEmbed(page: DiscordEmbedPage): string | null {
   return serializeDiscordEmbed(payload);
 }
 
-/** Where a docs page's payload is built: /docs/embed/embed.json for /docs/, /docs/embed/<slugs>/embed.json for the rest. */
+/** Where a page's card file is: /docs/embed/embed.json for /docs/, /docs/embed/<slugs>/embed.json for the rest. */
 export function discordEmbedPath(slugs: string[]): string {
   return slugs.length === 0 ? '/docs/embed/embed.json' : `/docs/embed/${slugs.join('/')}/embed.json`;
 }
@@ -233,8 +176,8 @@ export function discordEmbedPath(slugs: string[]): string {
 const UPDATED = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 
 /**
- * A docs page's preview: its title and description, its share card, where it sits in the docs
- * and when it last changed, and the pages most readers go to next.
+ * A docs page's card: its title and description, its share picture, where it sits in the docs,
+ * when it last changed, and the pages most readers go to next.
  */
 export function docsDiscordEmbed(page: {
   title: string;
@@ -262,4 +205,159 @@ export function docsDiscordEmbed(page: {
       EMBED_LINKS.discord,
     ],
   };
+}
+
+// ---- Building the parts ------------------------------------------------------------------
+
+/** The title line, linked to the page, with the description under it. */
+function titleText(page: DiscordEmbedPage, pageUrl: string): Part {
+  let text = `## [${escapeMarkdown(page.title)}](${pageUrl})`;
+  const description = page.description?.trim();
+  if (description) text += `\n${escapeMarkdown(description)}`;
+  return { type: COMPONENT.text, content: text };
+}
+
+/**
+ * The share picture, or undefined when there is none or Discord couldn't show it (a URL without
+ * a file extension); the rest of the card still shows.
+ */
+function pictureOf(page: DiscordEmbedPage): Part | undefined {
+  if (!page.image) return undefined;
+  const url = siteUrl(page.image.url);
+  if (!isMediaUrl(url)) return undefined;
+
+  const picture: Picture = { media: { url } };
+  if (page.image.alt) picture.description = page.image.alt;
+  return { type: COMPONENT.gallery, items: [picture] };
+}
+
+/** The link buttons, without one back to the page itself and without repeats. */
+function buttonsOf(page: DiscordEmbedPage, pageUrl: string): LinkButton[] {
+  const buttons: LinkButton[] = [];
+  for (const button of page.buttons) {
+    const url = siteUrl(button.href);
+    const alreadyThere = buttons.some((b) => b.url === url);
+    if (sameUrl(url, pageUrl) || alreadyThere) continue;
+    buttons.push({ type: COMPONENT.button, style: LINK_BUTTON, label: button.label, url });
+  }
+  return buttons;
+}
+
+// ---- Checking the rules ------------------------------------------------------------------
+
+/** What is wrong with one part: a component Discord doesn't allow, a picture it can't show, or a button row it rejects. */
+function partProblems(part: Record<string, unknown>): string[] {
+  switch (part.type) {
+    case COMPONENT.text:
+    case COMPONENT.separator:
+      return [];
+    case COMPONENT.gallery:
+      return pictureProblems((part.items ?? []) as Picture[]);
+    case COMPONENT.actionRow:
+      return buttonRowProblems((part.components ?? []) as Record<string, unknown>[]);
+    default:
+      return [`Component type ${String(part.type)} isn't allowed.`];
+  }
+}
+
+function pictureProblems(pictures: Picture[]): string[] {
+  return pictures
+    .map((picture) => picture.media?.url ?? '')
+    .filter((url) => !isMediaUrl(url))
+    .map((url) => `Picture URL Discord won't show: ${url}`);
+}
+
+function buttonRowProblems(row: Record<string, unknown>[]): string[] {
+  const problems: string[] = [];
+  if (row.length < 1 || row.length > DISCORD_EMBED_LIMITS.buttonsPerRow) {
+    problems.push(`A row holds ${row.length} buttons (1 to 5).`);
+  }
+
+  for (const button of row) {
+    const unknownKeys = Object.keys(button).filter((key) => !BUTTON_KEYS.has(key));
+    if (unknownKeys.length) problems.push(`Button keys Discord rejects: ${unknownKeys.join(', ')}`);
+
+    if (button.type !== COMPONENT.button || button.style !== LINK_BUTTON) problems.push('Only link buttons are allowed.');
+
+    const label = String(button.label ?? '');
+    if (!label || label.length > DISCORD_EMBED_LIMITS.labelLength) {
+      problems.push(`Button label must be 1 to 80 characters: "${label}"`);
+    }
+
+    const url = String(button.url ?? '');
+    if (!isWebUrl(url) || url.length > DISCORD_EMBED_LIMITS.buttonUrlLength) {
+      problems.push(`Button URL Discord won't accept: ${url}`);
+    }
+  }
+  return problems;
+}
+
+/** The card's size against Discord's limits: components, pictures, text and bytes. */
+function limitProblems(payload: DiscordEmbedPayload, parts: Record<string, unknown>[]): string[] {
+  const problems: string[] = [];
+  const rows = parts.filter((p) => p.type === COMPONENT.actionRow);
+  const galleries = parts.filter((p) => p.type === COMPONENT.gallery);
+
+  // The card itself, each part, and each button.
+  const components = 1 + parts.length + rows.reduce((n, row) => n + ((row.components as unknown[]) ?? []).length, 0);
+  if (components > DISCORD_EMBED_LIMITS.components) problems.push(`${components} components (at most 40).`);
+
+  const pictures = galleries.reduce((n, gallery) => n + ((gallery.items as unknown[]) ?? []).length, 0);
+  if (pictures > DISCORD_EMBED_LIMITS.galleryItems) problems.push(`${pictures} pictures (at most 10).`);
+
+  const characters = textLength(parts);
+  if (characters > DISCORD_EMBED_LIMITS.textLength) problems.push(`${characters} characters of text (at most 4000).`);
+
+  const bytes = new TextEncoder().encode(serializeDiscordEmbed(payload)).length;
+  if (bytes > DISCORD_EMBED_LIMITS.bytes) problems.push(`${bytes} bytes (at most ${DISCORD_EMBED_LIMITS.bytes}).`);
+
+  return problems;
+}
+
+/** All the text a reader sees: text parts, picture descriptions and button labels. */
+function textLength(parts: Record<string, unknown>[]): number {
+  let length = 0;
+  for (const part of parts) {
+    if (part.type === COMPONENT.text) length += String(part.content ?? '').length;
+    if (part.type === COMPONENT.gallery) {
+      for (const picture of (part.items ?? []) as Picture[]) length += (picture.description ?? '').length;
+    }
+    if (part.type === COMPONENT.actionRow) {
+      for (const button of (part.components ?? []) as LinkButton[]) length += (button.label ?? '').length;
+    }
+  }
+  return length;
+}
+
+// ---- URLs ----------------------------------------------------------------------------------
+
+/** A path on pelican.dev becomes a full URL; a full URL stays as it is. Files keep their name (no trailing slash). */
+function siteUrl(href: string): string {
+  return /^https?:\/\//i.test(href) ? href : new URL(href, SITE_URL).toString();
+}
+
+/** The same address, ignoring a #section and a trailing slash. */
+function sameUrl(a: string, b: string): boolean {
+  const bare = (url: string) => url.replace(/#.*$/, '').replace(/\/+$/, '');
+  return bare(a) === bare(b);
+}
+
+function isWebUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+/** A picture or video Discord can show: http(s), a known file extension, at most 2,048 characters. */
+function isMediaUrl(url: string): boolean {
+  return isWebUrl(url) && url.length <= DISCORD_EMBED_LIMITS.mediaUrlLength && MEDIA_EXTENSION.test(new URL(url).pathname);
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += size) rows.push(items.slice(i, i + size));
+  return rows;
 }
