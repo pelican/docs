@@ -37,6 +37,9 @@
   --pl-line-width: 2px;
   --pl-radius: 8px;
   --pl-radius-sm: 6px;
+  /* pieces inside a small control (the theme switch's halves): the outer corner minus its
+     padding, rounded up, so the two curves follow each other */
+  --pl-radius-inner: max(0px, calc(var(--pl-radius-sm) - 2px));
   --pl-ink: #04121c;
   --pl-sky: #38bdf8;
   --pl-sky-deep: #0b79ad;

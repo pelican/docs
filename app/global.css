@@ -354,7 +354,7 @@ figure.shiki {
 }
 
 .dt-root [data-theme-toggle] > * {
-  border-radius: 0;
+  border-radius: var(--pl-radius-inner);
 }
 
 .dt-root [data-theme-toggle] > svg:not([class*='bg-fd-accent']) {
@@ -452,7 +452,7 @@ figure.shiki {
 }
 
 .dt-root #nd-subnav button {
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
   color: inherit;
 }
 
@@ -494,7 +494,8 @@ figure.shiki {
 }
 
 .dt-root #nd-sidebar :is(a, button) {
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
+  overflow: hidden; /* the current page's edge (::before) follows the corners */
 }
 
 .dt-root #nd-sidebar a,
@@ -918,6 +919,7 @@ figure.shiki {
   border: var(--pl-line-width) solid var(--pl-edge);
   border-radius: var(--pl-radius-sm);
   background: var(--pl-card);
+  overflow: hidden; /* the checked option's fill follows the corners */
 }
 
 .dt-seg__option {
@@ -1006,7 +1008,7 @@ figure.shiki {
 }
 
 :root:has(.dt-root) [data-radix-popper-content-wrapper] > [role='dialog'] a {
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
 }
 
 :root:has(.dt-root) [data-radix-popper-content-wrapper] > [role='dialog'] a:hover {
@@ -1065,7 +1067,7 @@ figure.shiki {
 }
 
 :root:has(.dt-root) [role='dialog'] [role='option'] {
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
 }
 
 /* The Hub's backdrops are a plain navy tint, no blur. */
