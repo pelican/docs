@@ -6,7 +6,7 @@
  * | Link                                                 | Tab      |
  * | ---------------------------------------------------- | -------- |
  * | pelican.dev and *.pelican.dev (hub, …)               | same tab |
- * | ...except `newTabSubdomains` (demo)                  | new tab  |
+ * | ...except `newTabSubdomains` (demo, cdn)             | new tab  |
  * | Pelican's places on other domains (`ownedElsewhere`) | new tab  |
  *
  * Everything else, including other people's GitHub profiles and repos, still
@@ -26,6 +26,7 @@ export function isPelicanSite(hostname: string): boolean {
  */
 export const newTabSubdomains = [
   'demo.pelican.dev', // the live demo panel
+  'cdn.pelican.dev', // Pelican's image storage (hub plugin screenshots)
 ] as const;
 
 /**
@@ -42,7 +43,6 @@ export const ownedElsewhere = [
   'raw.githubusercontent.com/pelican',
   'raw.githubusercontent.com/pelican-eggs',
   'pelican-eggs.github.io', // the eggs site (pelican-eggs/pelican-eggs.github.io)
-  'peli.nyc3.digitaloceanspaces.com', // Pelican's image storage (hub plugin screenshots)
   'discord.gg/pelican-panel', // the official community Discord invite
   'discord.com/invite/pelican-panel', // where that invite redirects
 ] as const;
