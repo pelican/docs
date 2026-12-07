@@ -83,7 +83,7 @@ export const highlights: { title: string; ref: string; prs: number[]; icon: stri
  * object-position inside its 16:10 frame.
  * The screenshots belong to the plugins' authors.
  */
-const shot = (id: string) => `https://peli.nyc3.digitaloceanspaces.com/plugin-screenshots/${id}.png`;
+const shot = (id: string) => `https://cdn.pelican.dev/plugin-screenshots/${id}.png`;
 
 export interface HubPlugin {
   name: string;
