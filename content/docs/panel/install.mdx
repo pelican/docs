@@ -99,6 +99,7 @@ curl -fsSL https://pelican.dev/install.sh | sudo bash -s -- --interactive
 | `--no-traefik`, `--traefik` | `PELICAN_TRAEFIK=0` or `1` | Leave out Traefik, for a server that already runs a web server or proxy on ports 80 and 443: the Panel listens on `--port`, and [your proxy](#your-own-proxy) serves `--domain` with HTTPS. Needs `--domain`, but not `--email`. `--traefik` switches back (default: Traefik) |
 | `--port PORT` | `PELICAN_PORT` | The port the Panel listens on with `--no-traefik` (default `8000`) |
 | `--dir PATH` | `PELICAN_DIR` | Where the stack's files go (default `/opt/pelican`) |
+| `--data-in-dir` | `PELICAN_DATA_IN_DIR=1` | Keep the data in [folders in `/opt/pelican/data`](#your-files) instead of Docker volumes, so the whole install is in one folder. Chosen on the first install: it can't be switched later |
 | `--image IMAGE` | `PELICAN_IMAGE` | Another Panel image, e.g. a fixed version |
 | `--staging` | `PELICAN_STAGING=1` | With Traefik, use Let's Encrypt's staging server: test certificates, without its rate limits |
 | `--skip-dns-check` | `PELICAN_SKIP_DNS_CHECK=1` | Don't check the domains point here (behind NAT, or DNS set up afterwards). Without it, a domain that doesn't point here stops the install. Never checked with `--no-traefik` |
@@ -188,6 +189,20 @@ Everything the script sets up is in `/opt/pelican`:
 | `stack.yml` | The services, with every value taken from `pelican.env` |
 | `deploy.sh` | Applies `pelican.env` and `stack.yml` to the running stack |
 | `traefik/pelican.yml` | Traefik's routes, written by `deploy.sh` from `pelican.env` (add your own files next to it). Not used with `--no-traefik` |
+| `data/` | With `--data-in-dir` only: the data, one folder per volume (below) |
+
+The data is in Docker volumes by default. With `--data-in-dir` it's in `/opt/pelican/data` instead, next to the settings. The stack still uses volumes of the same names, each one bound to its folder:
+
+| Folder | What's in it |
+|:-------|:-------------|
+| `data/panel` | The Panel's `.env`, SQLite database and uploads |
+| `data/plugins` | The Panel's plugins |
+| `data/logs` | The Panel's logs |
+| `data/letsencrypt` | Traefik's certificates and Let's Encrypt account (not with `--no-traefik`) |
+| `data/db` | MariaDB's files (production profile) |
+| `data/redis` | Redis' files (production profile) |
+
+Each folder belongs to the user its service runs as (`www-data`, 82, for the Panel; `mysql` and `redis`, 999, for MariaDB and Redis; root for Traefik), and on SELinux systems the script labels them for containers. Where the data lives is chosen on the first install: running the script again with or without `--data-in-dir` won't move it, so the script refuses to switch.
 
 <Admonition type="danger" title="Back up pelican.env">
     `APP_KEY` encrypts parts of your Panel's data. Copy `pelican.env` somewhere safe, off the server: if it's lost, that data can't be recovered, **even with database backups**.
@@ -244,13 +259,26 @@ Docker's address ranges can clash with a network your server is already on. The 
 
 ### Backups and removing it
 
-The Panel's data lives in Docker volumes: `pelican_pelican-data` (the Panel's `.env`, SQLite database and uploads), `pelican_pelican-plugins`, and with the production profile `pelican_pelican-db` (MariaDB). Back them up together with `pelican.env`. For example, for the Panel's data:
+By default the Panel's data lives in Docker volumes: `pelican_pelican-data` (the Panel's `.env`, SQLite database and uploads), `pelican_pelican-plugins`, and with the production profile `pelican_pelican-db` (MariaDB). Back them up together with `pelican.env`. For example, for the Panel's data:
 
 ```sh
 docker run --rm -v pelican_pelican-data:/data -v "$PWD":/backup alpine tar czf /backup/pelican-data.tar.gz -C /data .
 ```
 
-To remove the stack, keeping its data: `docker stack rm pelican`. Removing the volumes as well (`docker volume rm pelican_pelican-data ...`) **deletes the Panel and all of its data**.
+With `--data-in-dir`, everything is in `/opt/pelican`, so one archive of it holds the settings and the data:
+
+```sh
+sudo tar czf pelican-backup.tar.gz -C /opt pelican
+```
+
+With the production profile, also dump MariaDB: a copy of its files taken while it runs may not restore. This works with volumes and with folders:
+
+```sh
+sudo docker exec "$(sudo docker ps -qf name=pelican_database)" \
+  sh -c 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --databases panel' > panel.sql
+```
+
+To remove the stack, keeping its data: `docker stack rm pelican`. Removing the volumes as well (`docker volume rm pelican_pelican-data ...`) **deletes the Panel and all of its data**. With `--data-in-dir`, removing the volumes leaves the folders, and the data goes only when you delete `/opt/pelican/data`.
 
 ## Docker Compose
 

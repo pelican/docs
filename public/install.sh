@@ -25,7 +25,8 @@
 # Traefik: the Panel listens on one port (8000) for the web server or proxy you already run.
 #
 # Settings live in /opt/pelican/pelican.env; change one and run /opt/pelican/deploy.sh. Running
-# this script again keeps your keys and passwords, and updates the stack.
+# this script again keeps your keys and passwords, and updates the stack. The data is in Docker
+# volumes, or with --data-in-dir in folders in /opt/pelican/data.
 
 set -Eeuo pipefail
 
@@ -75,6 +76,9 @@ with_traefik=""
 truthy "${PELICAN_TRAEFIK:-}" && with_traefik=yes
 falsy "${PELICAN_TRAEFIK:-}" && with_traefik=no
 panel_port="${PELICAN_PORT:-}"
+data_in_dir=""
+truthy "${PELICAN_DATA_IN_DIR:-}" && data_in_dir=yes
+falsy "${PELICAN_DATA_IN_DIR:-}" && data_in_dir=no
 
 usage() {
   cat <<EOF
@@ -107,6 +111,9 @@ environment variable in brackets; the option wins if both are set.
   --port PORT            The port the Panel listens on with --no-traefik (default 8000)
                          [PELICAN_PORT]
   --dir PATH             Where the stack's files go (default $DEFAULT_DIR)  [PELICAN_DIR]
+  --data-in-dir          Keep the data (database, uploads, certificates) in folders in
+                         --dir's data/ instead of Docker volumes, all in one place. Chosen on
+                         the first install; it can't be switched later.  [PELICAN_DATA_IN_DIR=1]
   --image IMAGE          Panel image (default $PANEL_IMAGE_DEFAULT)  [PELICAN_IMAGE]
   --staging              Use Let's Encrypt's staging server (test certificates, no rate
                          limits)  [PELICAN_STAGING=1]
@@ -134,6 +141,7 @@ while [[ $# -gt 0 ]]; do
     --no-traefik) with_traefik=no; shift ;;
     --port) panel_port="${2:?--port needs a value}"; shift 2 ;;
     --dir) dir="${2:?--dir needs a value}"; shift 2 ;;
+    --data-in-dir) data_in_dir=yes; shift ;;
     --image) panel_image="${2:?--image needs a value}"; shift 2 ;;
     --staging) staging=true; shift ;;
     --skip-dns-check) check_dns=false; shift ;;
@@ -362,6 +370,26 @@ if [[ -n "$old_profile" && "$profile" != "$old_profile" ]]; then
   die "This install uses the $old_profile profile. Switching to $profile would start on an empty database; move the data first (see the docs: panel/install), then change PROFILE in $env_file."
 fi
 
+# Where the data lives: Docker volumes (the default), or folders in $dir/data. Chosen on the
+# first install (an install from before this option has volumes): switching starts on empty ones.
+old_data_in_dir="$(setting DATA_IN_DIR)"
+[[ -f "$env_file" && -z "$old_data_in_dir" ]] && old_data_in_dir=no
+if [[ -z "$data_in_dir" && -n "$old_data_in_dir" ]]; then
+  data_in_dir="$old_data_in_dir"
+elif [[ -z "$data_in_dir" ]]; then
+  if can_ask; then
+    info "The data (database, uploads, certificates) goes in Docker volumes, or in folders in"
+    info "$dir/data, next to the settings: all in one place. It can't be switched later."
+  fi
+  if confirm "Keep the data in folders in $dir/data instead of Docker volumes?" "n"; then data_in_dir=yes; else data_in_dir=no; fi
+fi
+if [[ -n "$old_data_in_dir" && "$data_in_dir" != "$old_data_in_dir" ]]; then
+  if [[ "$old_data_in_dir" == yes ]]; then
+    die "This install keeps its data in folders in $dir/data. Switching to Docker volumes would start the Panel on empty ones: the data stays where it is (see the docs: panel/install)."
+  fi
+  die "This install keeps its data in Docker volumes. Switching to folders (--data-in-dir) would start the Panel on empty ones: --data-in-dir is for new installs (see the docs: panel/install)."
+fi
+
 if [[ -z "$with_wings" ]]; then
   if confirm "Install Wings on this server too, to run game servers here?" "n"; then with_wings=yes; else with_wings=no; fi
 fi
@@ -422,6 +450,7 @@ if [[ "$with_wings" == yes ]]; then
   elif [[ -n "$wings_domain" ]]; then info "Wings:    https://$wings_domain (on this server)"; else info "Wings:    http://${ip:-<IP>}:8080 (on this server)"; fi
 fi
 info "Files:    $dir"
+[[ "$data_in_dir" == yes ]] && info "Data:     $dir/data (folders, not Docker volumes)"
 $staging && warn "Let's Encrypt staging: browsers won't trust the certificate. Drop --staging for a real one."
 
 # ---- Checks --------------------------------------------------------------------------------
@@ -636,6 +665,28 @@ if ! $dry_run; then
   gw_subnet="$(docker network inspect docker_gwbridge --format '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null || echo "$gw_subnet")"
 fi
 
+# The stack's volumes; with --data-in-dir, the folder in data/ each one is kept in and the owner
+# (uid:gid) of the user its image runs as: Traefik root, the Panel www-data (82), MariaDB mysql
+# (999), Redis redis (999:1000). Docker doesn't create a folder a volume binds, so the script does.
+data_volumes=("pelican-data panel 82:82" "pelican-logs logs 82:82" "pelican-plugins plugins 82:82")
+[[ "$with_traefik" == yes ]] && data_volumes+=("letsencrypt letsencrypt 0:0")
+[[ "$profile" == production ]] && data_volumes+=("pelican-db db 999:999" "pelican-redis redis 999:1000")
+# data/'s path as deploy.sh gives it to Docker: it cds to $dir, so no "..", "//" or trailing "/".
+# $dir is made here for that (it's written to below anyway, also private).
+data_path="$( (umask 077 && mkdir -p "$dir") && cd "$dir" && pwd)/data"
+
+# A volume of the same name left by an earlier install (docker stack rm keeps them) would be used
+# as it is: Docker only applies a volume's options when it creates it.
+if [[ "$data_in_dir" == yes ]] && ! $dry_run; then
+  for entry in "${data_volumes[@]}"; do
+    read -r volume folder _ <<<"$entry"
+    docker volume inspect "${STACK}_$volume" >/dev/null 2>&1 || continue
+    device="$(docker volume inspect "${STACK}_$volume" --format '{{index .Options "device"}}' 2>/dev/null || true)"
+    [[ "$device" == "$data_path/$folder" ]] && continue
+    die "The Docker volume ${STACK}_$volume already exists (from an earlier install?), and Docker would keep using it instead of $data_path/$folder. Copy out what you need from it, remove it (docker volume rm ${STACK}_$volume deletes its data) and run this again; or install without --data-in-dir to keep using the volumes."
+  done
+fi
+
 # ---- Files ---------------------------------------------------------------------------------
 step "Writing $dir"
 umask 077
@@ -646,6 +697,9 @@ mkdir -p "$dir/traefik"
   echo "# Change a value, then run ./deploy.sh to apply it. Keep this file private and backed"
   echo "# up: APP_KEY decrypts your Panel's data, and nothing can recover it if it's lost."
   echo "PROFILE='$profile'"
+  echo "# yes: the data is in folders in data/, next to this file; no: in Docker volumes. Chosen on"
+  echo "# the first install: changing it doesn't move the data."
+  echo "DATA_IN_DIR='$data_in_dir'"
   echo "# PANEL_DOMAIN empty: the Panel is served on http://PANEL_IP. Set a domain (and LE_EMAIL)"
   echo "# and run ./deploy.sh to switch to HTTPS."
   echo "PANEL_DOMAIN='$domain'"
@@ -877,6 +931,30 @@ section() {
 }
 section TRAEFIK "$with_traefik"
 section OWN_PROXY "$([[ "$with_traefik" == no ]] && echo yes || echo no)"
+
+# With --data-in-dir the volumes keep their names, but each binds its folder in data/. Only the
+# volumes still in stack.yml get one; bound_folders lists them, with their owners.
+bound_folders=()
+if [[ "$data_in_dir" == yes ]]; then
+  out="" in_volumes=false
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    out+="$line"$'\n'
+    if [[ "$line" == "volumes:" ]]; then in_volumes=true; continue; fi
+    [[ "$line" =~ ^[a-z] ]] && in_volumes=false
+    $in_volumes && [[ "$line" =~ ^\ \ ([a-z0-9-]+):$ ]] || continue
+    for entry in "${data_volumes[@]}"; do
+      read -r volume folder owner <<<"$entry"
+      [[ "$volume" == "${BASH_REMATCH[1]}" ]] || continue
+      out+="    driver: local"$'\n'
+      out+="    driver_opts:"$'\n'
+      out+="      type: none"$'\n'
+      out+="      o: bind"$'\n'
+      out+="      device: \${PELICAN_DIR}/data/$folder"$'\n'
+      bound_folders+=("$folder $owner")
+    done
+  done <"$dir/stack.yml"
+  printf '%s' "$out" >"$dir/stack.yml"
+fi
 chmod 644 "$dir/stack.yml"
 ok "stack.yml (the services: $([[ "$with_traefik" == yes ]] && echo "Traefik, ")the Panel$([[ "$profile" == production ]] && echo ", MariaDB, Redis"))"
 
@@ -1000,6 +1078,15 @@ if [[ "$PROXY" == traefik ]]; then {
   fi
 } >traefik/pelican.yml; fi
 
+# With DATA_IN_DIR the volumes bind folders in data/ (stack.yml names them). Docker doesn't create
+# them, and a service whose folder is missing doesn't start. Checked before anything changes.
+while read -r folder; do
+  if [[ ! -d "$folder" ]]; then
+    echo "$PWD/$folder is missing: stack.yml keeps data there. Restore it from your backup, or run the install script again to create it (empty)." >&2
+    exit 1
+  fi
+done < <(sed -n 's#^ *device: [$]{PELICAN_DIR}/\(data/[A-Za-z0-9_-]*\)$#\1#p' stack.yml)
+
 # An install that moved from Traefik to its own proxy: stack.yml no longer has Traefik, but
 # docker stack deploy leaves services the file dropped running (here, holding ports 80 and 443).
 if [[ "$PROXY" == none ]] && docker service inspect pelican_traefik >/dev/null 2>&1; then
@@ -1014,6 +1101,34 @@ docker stack deploy "${detach[@]}" --compose-file stack.yml pelican
 DEPLOY
 chmod 700 "$dir/deploy.sh"
 ok "deploy.sh (applies changes; run it after editing pelican.env)"
+
+# The data folders (--data-in-dir): made here even in a dry run (its files are in a temp folder),
+# each owned by the user its service runs as. Existing ones, and what's in them, are left alone.
+if [[ ${#bound_folders[@]} -gt 0 ]]; then
+  mkdir -p "$dir/data"
+  for entry in "${bound_folders[@]}"; do
+    read -r folder owner <<<"$entry"
+    [[ -d "$dir/data/$folder" ]] && continue
+    mkdir "$dir/data/$folder"
+    run chown "$owner" "$dir/data/$folder"
+  done
+  # SELinux: confined containers may only use files labelled for them, which a new folder in
+  # /opt isn't. Labelled when Permissive too, so turning SELinux on later doesn't break the
+  # stack; semanage (when installed) keeps the label through a relabel of the system.
+  if ! $dry_run && command -v getenforce >/dev/null 2>&1 && [[ "$(getenforce 2>/dev/null || true)" =~ ^(Enforcing|Permissive)$ ]]; then
+    if command -v semanage >/dev/null 2>&1; then
+      semanage fcontext -a -t container_file_t "$data_path(/.*)?" 2>/dev/null ||
+        semanage fcontext -m -t container_file_t "$data_path(/.*)?"
+      restorecon -R "$data_path"
+    else
+      chcon -R -t container_file_t "$data_path"
+    fi
+    ok "SELinux: data/ labelled for containers (container_file_t)"
+  fi
+  folders=""
+  for entry in "${bound_folders[@]}"; do folders+="${folders:+, }${entry%% *}"; done
+  ok "$data_path (the data, a folder per volume: $folders)"
+fi
 
 # ---- Wings ---------------------------------------------------------------------------------
 if [[ "$with_wings" == yes ]]; then
@@ -1152,6 +1267,16 @@ cat <<EOF
       pelican.env   settings, APP_KEY and passwords: back it up somewhere safe, off this server
       stack.yml     the services
       deploy.sh     run it after changing pelican.env, and to update the Panel
+EOF
+if [[ "$data_in_dir" == yes ]]; then
+  cat <<EOF
+      data/         the data, a folder per volume: back it up with pelican.env
+EOF
+  if [[ "$profile" == production ]]; then
+    echo "                    (MariaDB: dump it, a copy of its files taken while it runs may not restore)"
+  fi
+fi
+cat <<EOF
 
     Useful commands:
       docker service ls                         what's running

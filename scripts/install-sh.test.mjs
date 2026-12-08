@@ -1,12 +1,13 @@
 // bun test scripts/install-sh.test.mjs
 // public/install.sh (pelican.dev/install.sh), run for real in --dry-run: the options and their
 // errors, the files it writes (pelican.env, stack.yml, deploy.sh) for each profile, with and
-// without a domain, that a second run keeps the keys and passwords, and what deploy.sh writes
+// without a domain, with the data in volumes or in folders (--data-in-dir), that a second run
+// keeps the keys and passwords, and what deploy.sh writes
 // (Traefik's routes) and hands to `docker stack deploy` (with a stub docker), and how Docker is
 // installed on each distribution (a fake os-release). Also shellcheck, when it's installed. The script lives in public/ (served as it
 // is), so its test lives here.
 import { describe, expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
@@ -58,10 +59,10 @@ suite('install.sh options', () => {
   test('--help lists the options and their environment variables, and exits 0', () => {
     const { code, out } = install(['--help']);
     expect(code).toBe(0);
-    for (const flag of ['--interactive', '--domain', '--email', '--ip', '--profile', '--wings', '--wings-domain', '--no-traefik', '--port', '--dry-run', '--staging']) {
+    for (const flag of ['--interactive', '--domain', '--email', '--ip', '--profile', '--wings', '--wings-domain', '--no-traefik', '--port', '--dry-run', '--staging', '--data-in-dir']) {
       expect(out).toContain(flag);
     }
-    for (const name of ['PELICAN_DOMAIN', 'PELICAN_EMAIL', 'PELICAN_PROFILE', 'PELICAN_WINGS', 'PELICAN_IP', 'PELICAN_INTERACTIVE', 'PELICAN_TRAEFIK', 'PELICAN_PORT']) {
+    for (const name of ['PELICAN_DOMAIN', 'PELICAN_EMAIL', 'PELICAN_PROFILE', 'PELICAN_WINGS', 'PELICAN_IP', 'PELICAN_INTERACTIVE', 'PELICAN_TRAEFIK', 'PELICAN_PORT', 'PELICAN_DATA_IN_DIR']) {
       expect(out).toContain(name);
     }
     expect(out).not.toContain('--yes'); // not asking is the default; there's nothing to say yes to
@@ -368,6 +369,92 @@ suite('install.sh without Traefik', () => {
   });
 });
 
+/** A volume that binds the folder data/<folder> next to stack.yml (--data-in-dir). */
+const bound = (folder) => ({ driver: 'local', driver_opts: { type: 'none', o: 'bind', device: `\${PELICAN_DIR}/data/${folder}` } });
+
+suite('install.sh --data-in-dir', () => {
+  test('by default the data stays in Docker volumes', () => {
+    const { code, dir } = dryRun([...BASE, '--profile', 'production']);
+    expect(code).toBe(0);
+    expect(settings(dir).DATA_IN_DIR).toBe('no');
+    expect(Object.values(stack(dir).volumes).every((volume) => volume === null)).toBe(true);
+    expect(existsSync(join(dir, 'data'))).toBe(false);
+  });
+
+  test('each volume keeps its name and binds a folder in data/, owned by the user its image runs as', () => {
+    const { code, out, dir } = dryRun([...BASE, '--data-in-dir']);
+    expect(code).toBe(0);
+    expect(settings(dir).DATA_IN_DIR).toBe('yes');
+    const file = stack(dir);
+    expect(file.volumes).toEqual({
+      letsencrypt: bound('letsencrypt'),
+      'pelican-data': bound('panel'),
+      'pelican-logs': bound('logs'),
+      'pelican-plugins': bound('plugins'),
+    });
+    expect(file.services.panel.volumes).toContain('pelican-data:/pelican-data');
+    // Docker doesn't create a bound folder: the script does (in a dry run, in its temp folder),
+    // and gives it to the image's user (in a dry run, only shown).
+    for (const folder of ['letsencrypt', 'panel', 'logs', 'plugins']) expect(existsSync(join(dir, 'data', folder))).toBe(true);
+    expect(statSync(join(dir, 'data')).mode & 0o777).toBe(0o700);
+    expect(out).toContain(`chown 0:0 ${dir}/data/letsencrypt`); // Traefik: root
+    expect(out).toContain(`chown 82:82 ${dir}/data/panel`); // the Panel: www-data
+    expect(out).toContain(`chown 82:82 ${dir}/data/plugins`);
+    expect(out).toContain(`Data:     ${dir}/data`);
+  });
+
+  test('the data path is the one deploy.sh gives Docker, however --dir is written', () => {
+    // deploy.sh cds to the folder, so Docker gets /opt/pelican/data for "/opt/pelican/" or
+    // "/opt/../opt/pelican"; the check for an earlier install's volumes and SELinux use the same.
+    const dir = mkdtempSync(join(tmpdir(), 'pelican-install-'));
+    for (const written of [`${dir}/`, `${dir}/../${dir.split('/').pop()}`]) {
+      const { code, out } = install(['--dry-run', '--dir', written, ...BASE, '--data-in-dir']);
+      expect(code).toBe(0);
+      expect(out).toContain(`✓ ${dir}/data (the data, a folder per volume`);
+    }
+  });
+
+  test('production: MariaDB and Redis get folders too, owned by mysql and redis', () => {
+    const { code, out, dir } = dryRun([...BASE, '--profile', 'production'], undefined, { PELICAN_DATA_IN_DIR: '1' });
+    expect(code).toBe(0);
+    expect(stack(dir).volumes).toMatchObject({ 'pelican-db': bound('db'), 'pelican-redis': bound('redis') });
+    expect(out).toContain(`chown 999:999 ${dir}/data/db`);
+    expect(out).toContain(`chown 999:1000 ${dir}/data/redis`);
+    expect(out).toContain('dump it');
+  });
+
+  test('a second run keeps it, and leaves the folders and what is in them alone', () => {
+    const { dir } = dryRun([...BASE, '--data-in-dir']);
+    writeFileSync(join(dir, 'data', 'panel', '.env'), 'APP_INSTALLED=true\n');
+    const again = dryRun([], dir);
+    expect(again.code).toBe(0);
+    expect(settings(dir).DATA_IN_DIR).toBe('yes');
+    expect(stack(dir).volumes['pelican-data']).toEqual(bound('panel'));
+    expect(readFileSync(join(dir, 'data', 'panel', '.env'), 'utf8')).toBe('APP_INSTALLED=true\n');
+    expect(again.out).not.toContain('chown');
+  });
+
+  test('an install is never switched between volumes and folders: its data would be left behind', () => {
+    const volumes = dryRun(BASE);
+    const toFolders = dryRun(['--data-in-dir'], volumes.dir);
+    expect(toFolders.code).not.toBe(0);
+    expect(toFolders.out).toContain('keeps its data in Docker volumes');
+    expect(existsSync(join(volumes.dir, 'data'))).toBe(false);
+
+    // An install from before the option has volumes, without DATA_IN_DIR in pelican.env.
+    const file = join(volumes.dir, 'pelican.env');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^DATA_IN_DIR=.*\n/m, ''));
+    expect(dryRun(['--data-in-dir'], volumes.dir).out).toContain('keeps its data in Docker volumes');
+    expect(dryRun([], volumes.dir).code).toBe(0);
+    expect(settings(volumes.dir).DATA_IN_DIR).toBe('no');
+
+    const folders = dryRun([...BASE, '--data-in-dir']);
+    const toVolumes = dryRun([], folders.dir, { PELICAN_DATA_IN_DIR: '0' });
+    expect(toVolumes.code).not.toBe(0);
+    expect(toVolumes.out).toContain('keeps its data in folders');
+  });
+});
+
 /** A dry run on a server whose /etc/os-release says `release` (PELICAN_OS_RELEASE, for the tests). */
 function dryRunOn(release) {
   const file = join(mkdtempSync(join(tmpdir(), 'pelican-os-')), 'os-release');
@@ -539,6 +626,28 @@ suite('deploy.sh', () => {
     const broken = deploy(dir);
     expect(broken.code).not.toBe(0);
     expect(broken.err).toContain('PROXY is none, so set PANEL_DOMAIN');
+  });
+
+  test('with --data-in-dir, a missing data folder stops the deploy (its service could not start)', () => {
+    const { dir } = dryRun([...BASE, '--profile', 'production', '--data-in-dir']);
+    expect(deploy(dir).code).toBe(0);
+    rmSync(join(dir, 'data', 'db'), { recursive: true });
+    const missing = deploy(dir);
+    expect(missing.code).not.toBe(0);
+    expect(missing.err).toContain(`${dir}/data/db is missing`);
+    expect(missing.calls).toBe('');
+  });
+
+  test('with --data-in-dir and --no-traefik: no certificate folder, and a missing folder stops before anything changes', () => {
+    const { code, out, dir } = dryRun([...OWN, '--data-in-dir']);
+    expect(code).toBe(0);
+    expect(Object.keys(stack(dir).volumes).sort()).toEqual(['pelican-data', 'pelican-logs', 'pelican-plugins']);
+    expect(existsSync(join(dir, 'data', 'letsencrypt'))).toBe(false);
+    expect(out).not.toContain('data/letsencrypt');
+    rmSync(join(dir, 'data', 'panel'), { recursive: true });
+    const missing = deploy(dir);
+    expect(missing.code).not.toBe(0);
+    expect(missing.calls).toBe(''); // not even the removal of an earlier Traefik
   });
 });
 
