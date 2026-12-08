@@ -403,6 +403,17 @@ suite('install.sh --data-in-dir', () => {
     expect(out).toContain(`Data:     ${dir}/data`);
   });
 
+  test('the data path is the one deploy.sh gives Docker, however --dir is written', () => {
+    // deploy.sh cds to the folder, so Docker gets /opt/pelican/data for "/opt/pelican/" or
+    // "/opt/../opt/pelican"; the check for an earlier install's volumes and SELinux use the same.
+    const dir = mkdtempSync(join(tmpdir(), 'pelican-install-'));
+    for (const written of [`${dir}/`, `${dir}/../${dir.split('/').pop()}`]) {
+      const { code, out } = install(['--dry-run', '--dir', written, ...BASE, '--data-in-dir']);
+      expect(code).toBe(0);
+      expect(out).toContain(`✓ ${dir}/data (the data, a folder per volume`);
+    }
+  });
+
   test('production: MariaDB and Redis get folders too, owned by mysql and redis', () => {
     const { code, out, dir } = dryRun([...BASE, '--profile', 'production'], undefined, { PELICAN_DATA_IN_DIR: '1' });
     expect(code).toBe(0);

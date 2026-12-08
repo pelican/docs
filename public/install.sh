@@ -671,8 +671,9 @@ fi
 data_volumes=("pelican-data panel 82:82" "pelican-logs logs 82:82" "pelican-plugins plugins 82:82")
 [[ "$with_traefik" == yes ]] && data_volumes+=("letsencrypt letsencrypt 0:0")
 [[ "$profile" == production ]] && data_volumes+=("pelican-db db 999:999" "pelican-redis redis 999:1000")
-data_path="$dir/data"
-[[ "$data_path" == /* ]] || data_path="$PWD/$data_path" # absolute, as deploy.sh gives it to Docker
+# data/'s path as deploy.sh gives it to Docker: it cds to $dir, so no "..", "//" or trailing "/".
+# $dir is made here for that (it's written to below anyway, also private).
+data_path="$( (umask 077 && mkdir -p "$dir") && cd "$dir" && pwd)/data"
 
 # A volume of the same name left by an earlier install (docker stack rm keeps them) would be used
 # as it is: Docker only applies a volume's options when it creates it.
@@ -1126,7 +1127,7 @@ if [[ ${#bound_folders[@]} -gt 0 ]]; then
   fi
   folders=""
   for entry in "${bound_folders[@]}"; do folders+="${folders:+, }${entry%% *}"; done
-  ok "data/ (the data, a folder per volume: $folders)"
+  ok "$data_path (the data, a folder per volume: $folders)"
 fi
 
 # ---- Wings ---------------------------------------------------------------------------------
