@@ -30,12 +30,22 @@
 
 /* ---- Page-wide brand colours (the docs chrome reads these) --------------- */
 :root {
+  /* Edge width and corners, the same values as the rest of pelican.dev (the team is
+     choosing between: A 2px square: radius 0 / 0; B: 6px / 4px; C: 8px / 6px). --pl-radius
+     is for boxes (code blocks, callouts, tabs, dialogs), --pl-radius-sm for small controls
+     (buttons, inputs, kbd, chips). Focus rings keep their 3px outline. */
+  --pl-line-width: 2px;
+  --pl-radius: 8px;
+  --pl-radius-sm: 6px;
+  /* pieces inside a small control (the theme switch's halves): the outer corner minus its
+     padding, rounded up, so the two curves follow each other */
+  --pl-radius-inner: max(0px, calc(var(--pl-radius-sm) - 2px));
   --pl-ink: #04121c;
   --pl-sky: #38bdf8;
   --pl-sky-deep: #0b79ad;
   --pl-white: #ffffff;
   --pl-paper: #f3f7f9;
-  /* the thick edge used on cards, code and callouts (and the interim pages' hard shadow) */
+  /* the edge colour used on cards, code and callouts (and the interim pages' hard shadow) */
   --pl-edge: var(--pl-ink);
   --pl-shadow: var(--pl-ink);
   /* The page roles of the Hub's redesigned pages (the `.pl` names without the prefix), for
@@ -98,7 +108,7 @@
   --text: #1f3644;
   --on-ink-soft: #b9ccd6;
   --line-on-ink: #2e4756;
-  --line: 3px solid var(--ink);
+  --line: var(--pl-line-width) solid var(--ink);
   --pad: clamp(16px, 4cqi, 64px);
   --section: clamp(72px, 9cqi, 120px);
   --font-display: var(--pl-font-display), 'Helvetica Neue', sans-serif;
@@ -153,6 +163,6 @@
 .dark .pl .on-ink {
   --ink: #04121c;
   --white: #ffffff;
-  --line: 3px solid var(--line-on-ink);
+  --line: var(--pl-line-width) solid var(--line-on-ink);
   --btn-shadow: var(--snow);
 }

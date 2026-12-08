@@ -124,7 +124,7 @@ input[aria-controls='fd-search-list']:focus-visible {
 
 figure.shiki {
   border: 2px solid var(--pl-edge) !important;
-  border-radius: 0 !important;
+  border-radius: var(--pl-radius) !important;
   box-shadow: 5px 5px 0 var(--pl-shadow);
 }
 
@@ -134,7 +134,7 @@ figure.shiki {
 
 [style*='--callout-color'] {
   border: 2px solid var(--pl-edge) !important;
-  border-radius: 0 !important;
+  border-radius: var(--pl-radius) !important;
   box-shadow: 4px 4px 0 var(--callout-color);
 }
 
@@ -146,8 +146,8 @@ figure.shiki {
  * Docs, in the look of the Hub's redesigned pages (hub-preview.pelican.dev:
  * the homepage, plugin and egg pages, /faq). Their rules live in the Hub's
  * resources/css/site/{base,app,plugins,eggs}.css; the class each block copies
- * is named above it. What they share: square corners, 3px edges on cards and
- * controls, 2px rules between rows, no offset shadows, navy code, sky only as
+ * is named above it. What they share: rounded corners and 2px edges on cards and
+ * controls (--pl-radius, --pl-radius-sm, --pl-line-width in ui/tokens.css), 2px rules between rows, no offset shadows, navy code, sky only as
  * an accent. Everything is under .dt-root (the docs layout), or under
  * :root:has(.dt-root) for what Fumadocs portals out of it (search dialog), so
  * the interim pages above keep their look.
@@ -207,7 +207,8 @@ figure.shiki {
   left: 12px;
   z-index: 100;
   padding: 12px 16px;
-  border: 3px solid var(--pl-ink);
+  border: var(--pl-line-width) solid var(--pl-ink);
+  border-radius: var(--pl-radius-sm);
   background: var(--pl-sky);
   color: var(--pl-ink);
   font: 700 15px/1 var(--font-sans);
@@ -248,7 +249,7 @@ figure.shiki {
   padding: 0 24px;
   background: var(--pl-sky);
   color: var(--pl-ink);
-  border-bottom: 3px solid var(--pl-ink);
+  border-bottom: var(--pl-line-width) solid var(--pl-ink);
 }
 
 .dark .dt-bar {
@@ -278,6 +279,7 @@ figure.shiki {
 .dt-bar__section {
   padding: 2px 8px;
   border: 2px solid currentColor;
+  border-radius: var(--pl-radius-sm);
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 700;
@@ -289,8 +291,8 @@ figure.shiki {
   flex: 0 1 340px;
   min-height: 44px;
   padding-inline: 12px !important;
-  border: 3px solid var(--pl-ink) !important;
-  border-radius: 0 !important;
+  border: var(--pl-line-width) solid var(--pl-ink) !important;
+  border-radius: var(--pl-radius-sm) !important;
   background: var(--pl-white) !important;
   color: var(--pl-muted) !important;
   font-size: 15px !important;
@@ -308,7 +310,7 @@ figure.shiki {
 .dt-root kbd {
   padding: 0 5px;
   border: 2px solid currentColor;
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
   background: transparent;
   font-family: var(--font-mono);
   font-size: 12px;
@@ -343,8 +345,8 @@ figure.shiki {
 .dt-root [data-theme-toggle] {
   gap: 2px;
   padding: 4px;
-  border: 3px solid var(--pl-ink);
-  border-radius: 0;
+  border: var(--pl-line-width) solid var(--pl-ink);
+  border-radius: var(--pl-radius-sm);
   background: var(--pl-white);
   color: var(--pl-fg);
   --color-fd-accent: var(--pl-sky);
@@ -352,7 +354,7 @@ figure.shiki {
 }
 
 .dt-root [data-theme-toggle] > * {
-  border-radius: 0;
+  border-radius: var(--pl-radius-inner);
 }
 
 .dt-root [data-theme-toggle] > svg:not([class*='bg-fd-accent']) {
@@ -374,7 +376,7 @@ figure.shiki {
   background: var(--pl-card);
 }
 
-/* Buttons: the Hub's .pl-btn--small; square, 3px edge, no shadow. */
+/* Buttons: the Hub's .pl-btn--small; rounded, 2px edge, no shadow. */
 .dt-btn {
   display: inline-flex;
   align-items: center;
@@ -382,7 +384,8 @@ figure.shiki {
   gap: 8px;
   min-height: 44px;
   padding: 0 16px;
-  border: 3px solid var(--pl-ink);
+  border: var(--pl-line-width) solid var(--pl-ink);
+  border-radius: var(--pl-radius-sm);
   background: var(--pl-white);
   color: var(--pl-ink);
   font: 600 15px/1 var(--font-sans);
@@ -438,7 +441,7 @@ figure.shiki {
 .dt-root #nd-subnav {
   background: var(--pl-sky) !important;
   color: var(--pl-ink);
-  border-bottom: 3px solid var(--pl-ink);
+  border-bottom: var(--pl-line-width) solid var(--pl-ink);
   backdrop-filter: none;
 }
 
@@ -449,7 +452,7 @@ figure.shiki {
 }
 
 .dt-root #nd-subnav button {
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
   color: inherit;
 }
 
@@ -466,6 +469,7 @@ figure.shiki {
 .dt-navtitle span {
   padding: 1px 6px;
   border: 2px solid currentColor;
+  border-radius: var(--pl-radius-sm);
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 700;
@@ -490,7 +494,8 @@ figure.shiki {
 }
 
 .dt-root #nd-sidebar :is(a, button) {
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
+  overflow: hidden; /* the current page's edge (::before) follows the corners */
 }
 
 .dt-root #nd-sidebar a,
@@ -655,14 +660,15 @@ figure.shiki {
 }
 
 .dt-root .prose :where(img):not(.not-prose *) {
-  border: 3px solid var(--pl-edge);
+  border: var(--pl-line-width) solid var(--pl-edge);
+  border-radius: var(--pl-radius);
 }
 
-/* Tables: the Hub's Markdown table (.pl-mdx table): a 3px edge, a sky head, 2px rules. */
+/* Tables: the Hub's Markdown table (.pl-mdx table): a 2px edge, a sky head, 2px rules. */
 .dt-root .prose :where(table):not(.not-prose *) {
   border-collapse: collapse;
-  border: 3px solid var(--pl-edge);
-  border-radius: 0;
+  border: var(--pl-line-width) solid var(--pl-edge);
+  border-radius: var(--pl-radius);
   background: var(--pl-card);
 }
 
@@ -687,7 +693,7 @@ figure.shiki {
  * ------------------------------------------------------------------------ */
 .dt-root figure.shiki {
   border: 0 !important;
-  border-radius: 0 !important;
+  border-radius: var(--pl-radius) !important;
   background: var(--pl-code);
   color: var(--pl-on-code);
   box-shadow: none;
@@ -712,7 +718,7 @@ figure.shiki {
 
 /* The copy button. */
 .dt-root figure.shiki button {
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
   color: var(--pl-on-code-soft);
 }
 
@@ -727,7 +733,7 @@ figure.shiki {
   top: 0;
   right: 0;
   padding: 9px 8px;
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
   backdrop-filter: none;
   background: var(--pl-code);
 }
@@ -767,14 +773,14 @@ figure.shiki {
 }
 
 /* ---- Callouts: the Hub's alerts (.pl-alert), which copy them -------------
- * A 3px edge, the tone as an 8px left edge, the card surface, no shadow.
+ * A 2px edge, the tone as an 8px left edge, the card surface, no shadow.
  * ------------------------------------------------------------------------ */
 .dt-root [style*='--callout-color'] {
   gap: 12px;
   padding: 14px 18px !important;
-  border: 3px solid var(--pl-edge) !important;
+  border: var(--pl-line-width) solid var(--pl-edge) !important;
   border-left: 8px solid var(--callout-color) !important;
-  border-radius: 0 !important;
+  border-radius: var(--pl-radius) !important;
   background: var(--pl-card);
   color: var(--pl-fg);
   box-shadow: none;
@@ -800,7 +806,7 @@ figure.shiki {
 /* ---- Tabs: the plugin page's tabs (.pl-pp__toc) in a 2px frame ----------- */
 .dt-root .dt-tabs {
   border: 2px solid var(--pl-edge) !important;
-  border-radius: 0 !important;
+  border-radius: var(--pl-radius) !important;
   background: var(--pl-ground) !important;
 }
 
@@ -813,7 +819,7 @@ figure.shiki {
 
 .dt-root .dt-tabs > [role='tablist'] > [role='tab'] {
   padding: 12px 12px 9px;
-  border-bottom: 3px solid transparent;
+  border-bottom: var(--pl-line-width) solid transparent;
   color: var(--pl-muted);
   font-size: 15px;
   font-weight: 700;
@@ -838,7 +844,8 @@ figure.shiki {
 /* ---- "Your setup": the Hub's card (.pl-card) with its form fields --------- */
 .dt-setup {
   padding: 22px 24px 24px;
-  border: 3px solid var(--pl-edge);
+  border: var(--pl-line-width) solid var(--pl-edge);
+  border-radius: var(--pl-radius);
   background: var(--pl-card);
   color: var(--pl-fg);
 }
@@ -865,6 +872,7 @@ figure.shiki {
   min-height: 36px;
   padding: 0 12px;
   border: 2px solid var(--pl-edge);
+  border-radius: var(--pl-radius-sm);
   background: var(--pl-card);
   color: var(--pl-fg);
   font-size: 14px;
@@ -888,7 +896,8 @@ figure.shiki {
 .dt-setup__input {
   min-height: 44px;
   padding: 0 12px;
-  border: 3px solid var(--pl-edge);
+  border: var(--pl-line-width) solid var(--pl-edge);
+  border-radius: var(--pl-radius-sm);
   background: var(--pl-card);
   color: var(--pl-fg);
   font-family: var(--font-mono);
@@ -907,8 +916,10 @@ figure.shiki {
 
 /* Choices: one framed row; the picked one is filled like the Hub's selected chip (.pl-tab). */
 .dt-seg {
-  border: 3px solid var(--pl-edge);
+  border: var(--pl-line-width) solid var(--pl-edge);
+  border-radius: var(--pl-radius-sm);
   background: var(--pl-card);
+  overflow: hidden; /* the checked option's fill follows the corners */
 }
 
 .dt-seg__option {
@@ -961,7 +972,7 @@ figure.shiki {
   min-height: 40px;
   padding: 0 14px;
   border: 2px solid var(--pl-edge);
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
   background: var(--pl-card);
   color: var(--pl-fg);
   font: 600 14px/1 var(--font-sans);
@@ -990,14 +1001,14 @@ figure.shiki {
 /* The "Open" menu (Fumadocs' popover, portalled out of the layout). */
 :root:has(.dt-root) [data-radix-popper-content-wrapper] > [role='dialog'] {
   padding: 4px;
-  border: 3px solid var(--pl-edge);
-  border-radius: 0;
+  border: var(--pl-line-width) solid var(--pl-edge);
+  border-radius: var(--pl-radius);
   background: var(--pl-card);
   box-shadow: none;
 }
 
 :root:has(.dt-root) [data-radix-popper-content-wrapper] > [role='dialog'] a {
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
 }
 
 :root:has(.dt-root) [data-radix-popper-content-wrapper] > [role='dialog'] a:hover {
@@ -1013,7 +1024,7 @@ figure.shiki {
   min-height: 40px;
   padding: 0 14px !important;
   border: 2px solid var(--pl-edge) !important;
-  border-radius: 0 !important;
+  border-radius: var(--pl-radius-sm) !important;
   background: var(--pl-card) !important;
   color: var(--pl-fg) !important;
   font-size: 14px !important;
@@ -1025,8 +1036,8 @@ figure.shiki {
 }
 
 .dt-pager > a {
-  border: 3px solid var(--pl-edge);
-  border-radius: 0;
+  border: var(--pl-line-width) solid var(--pl-edge);
+  border-radius: var(--pl-radius);
   background: var(--pl-card);
   font-size: 15px;
 }
@@ -1047,16 +1058,16 @@ figure.shiki {
   color: var(--pl-muted);
 }
 
-/* ---- Search dialog: the Hub's dialog (square, 3px edge, no shadow) -------- */
+/* ---- Search dialog: the Hub's dialog (rounded, 2px edge, no shadow) ------- */
 :root:has(.dt-root) [role='dialog']:has(#fd-search-list),
 :root:has(.dt-root) [role='dialog']:has(input[role='combobox']) {
-  border: 3px solid var(--pl-edge);
-  border-radius: 0;
+  border: var(--pl-line-width) solid var(--pl-edge);
+  border-radius: var(--pl-radius);
   box-shadow: none;
 }
 
 :root:has(.dt-root) [role='dialog'] [role='option'] {
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
 }
 
 /* The Hub's backdrops are a plain navy tint, no blur. */
@@ -1081,12 +1092,12 @@ figure.shiki {
 
 :root:has(.dt-root) [role='dialog'] button[aria-label='Close Search'] {
   border: 2px solid currentColor;
-  border-radius: 0;
+  border-radius: var(--pl-radius-sm);
 }
 
 /* ---- Small things --------------------------------------------------------- */
 .dt-root #nd-page :is(.rounded-lg, .rounded-xl, .rounded-md) {
-  border-radius: 0;
+  border-radius: var(--pl-radius);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1117,7 +1128,8 @@ figure.shiki {
 .xl-dialog__box {
   position: relative;
   padding: 28px;
-  border: 3px solid var(--pl-ink);
+  border: var(--pl-line-width) solid var(--pl-ink);
+  border-radius: var(--pl-radius);
   background: #ffffff;
   color: var(--pl-ink);
   box-shadow: 10px 10px 0 var(--pl-sky);
@@ -1133,6 +1145,7 @@ figure.shiki {
   width: 36px;
   height: 36px;
   border: 2px solid var(--pl-ink);
+  border-radius: var(--pl-radius-sm);
   background: #ffffff;
   color: var(--pl-ink);
   cursor: pointer;
@@ -1171,6 +1184,7 @@ figure.shiki {
   padding: 10px 12px;
   background: #f3f7f9;
   border: 2px solid #d5e3ea;
+  border-radius: var(--pl-radius-sm);
   font-family: var(--font-mono);
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -1204,7 +1218,8 @@ figure.shiki {
   gap: 8px;
   min-height: 48px;
   padding: 0 20px;
-  border: 3px solid var(--pl-ink);
+  border: var(--pl-line-width) solid var(--pl-ink);
+  border-radius: var(--pl-radius-sm);
   background: #ffffff;
   color: var(--pl-ink);
   font: 600 16px var(--font-sans);
