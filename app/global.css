@@ -664,16 +664,50 @@ figure.shiki {
   border-radius: var(--pl-radius);
 }
 
-/* Tables: the Hub's Markdown table (.pl-mdx table): a 2px edge, a sky head, 2px rules. */
+/* Tables: the Hub's Markdown table (.pl-mdx table): a 2px edge, a sky head, 2px rules.
+ * Separate borders, not collapsed: browsers ignore border-radius on a collapsed table, so
+ * the corners stayed square. With separate borders each cell draws only its right and
+ * bottom rule (none on the last column and row) so the lines stay 2px, and the corner
+ * cells take the inner curve so the sky head and a hovered last row don't poke out. */
 .dt-root .prose :where(table):not(.not-prose *) {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   border: var(--pl-line-width) solid var(--pl-edge);
   border-radius: var(--pl-radius);
-  background: var(--pl-card);
+  /* sky behind the top corners: the anti-aliased pixels along the head's curve show the
+     table's own background, which would otherwise draw a thin card-coloured seam */
+  background:
+    linear-gradient(var(--pl-sky) 0 0) top / 100% var(--pl-radius) no-repeat,
+    var(--pl-card);
 }
 
 .dt-root .prose :where(th, td):not(.not-prose *) {
-  border: 2px solid var(--pl-rule);
+  border: 0 solid var(--pl-rule);
+  border-width: 0 2px 2px 0;
+}
+
+.dt-root .prose :where(th, td):last-child:not(.not-prose *) {
+  border-right-width: 0;
+}
+
+.dt-root .prose :where(tbody tr:last-child td):not(.not-prose *) {
+  border-bottom-width: 0;
+}
+
+.dt-root .prose :where(thead tr:first-child th:first-child):not(.not-prose *) {
+  border-top-left-radius: calc(var(--pl-radius) - var(--pl-line-width));
+}
+
+.dt-root .prose :where(thead tr:first-child th:last-child):not(.not-prose *) {
+  border-top-right-radius: calc(var(--pl-radius) - var(--pl-line-width));
+}
+
+.dt-root .prose :where(tbody tr:last-child td:first-child):not(.not-prose *) {
+  border-bottom-left-radius: calc(var(--pl-radius) - var(--pl-line-width));
+}
+
+.dt-root .prose :where(tbody tr:last-child td:last-child):not(.not-prose *) {
+  border-bottom-right-radius: calc(var(--pl-radius) - var(--pl-line-width));
 }
 
 .dt-root .prose :where(th):not(.not-prose *) {
