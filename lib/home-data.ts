@@ -13,9 +13,9 @@ import releaseJson from '@/data/release.json';
  */
 const typedRelease = {
   // github.com/pelican/panel/releases
-  version: '1.0.0-rc.2',
-  released: '22 October 2026',
-  url: 'https://github.com/pelican/panel/releases/tag/v1.0.0-rc.2',
+  version: '1.0.0',
+  released: '9 December 2026',
+  url: 'https://github.com/pelican/panel/releases/tag/v1.0.0',
 };
 const live = releaseJson as { version?: string; released?: string; url?: string };
 export const release =
