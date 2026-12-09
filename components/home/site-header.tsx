@@ -9,7 +9,7 @@ import { MobileMenu } from './mobile-menu';
  * What the announcement bar says about a release. The version comes from GitHub at build time
  * (lib/home-data.ts), so a newer release than the one written about here gets a plain line.
  */
-const announced = { version: '1.0.0-rc.2', text: 'A crashing plugin can no longer take the panel down, and more.' };
+const announced = { version: '1.0.0', text: 'Pelican 1.0 is here: the first stable release of the Panel.' };
 
 /** Announcement bar plus the sky-blue nav from the V12 "B v3" board. */
 export function SiteHeader() {
