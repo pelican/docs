@@ -55,23 +55,25 @@
   status = 301
   force = true
 
-# The Hub serves these paths on pelican.dev. Netlify only serves PR previews
-# now, so send the nav's Plugins and Sponsor links to production there.
+# The Hub serves these paths. Netlify serves PR previews (and pelican.dev on a
+# rollback), so send the nav's Plugins and Sponsor links to the Hub's own host:
+# with HUB_REDIRECT_HUMANS on it forwards to pelican.dev, and pointing at
+# pelican.dev here would loop once pelican.dev is Netlify again.
 [[redirects]]
   from = "/plugins"
-  to = "https://pelican.dev/plugins"
+  to = "https://hub.pelican.dev/plugins"
   status = 302
   force = true
 
 [[redirects]]
   from = "/plugins/*"
-  to = "https://pelican.dev/plugins/:splat"
+  to = "https://hub.pelican.dev/plugins/:splat"
   status = 302
   force = true
 
 [[redirects]]
   from = "/sponsor"
-  to = "https://pelican.dev/sponsor"
+  to = "https://hub.pelican.dev/sponsor"
   status = 302
   force = true
 

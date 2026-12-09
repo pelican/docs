@@ -86,7 +86,8 @@ What the Hub needs, in order (the Hub side is in pelican/hub; its
 5. **Clean up**: drop the INTERIM pages from the build (`scripts/check-paths.mjs`).
 
 **Rollback**: point `pelican.dev` back at Netlify, which still serves this
-build (interim pages included).
+build (interim pages included), and set `HUB_REDIRECT_HUMANS=false`, or the
+Plugins and Sponsor redirects in `netlify.toml` loop between Netlify and the Hub.
 
 ## The Cloudflare Worker (`worker.mjs`)
 
