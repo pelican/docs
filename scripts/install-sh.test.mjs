@@ -58,10 +58,10 @@ suite('install.sh options', () => {
   test('--help lists the options and their environment variables, and exits 0', () => {
     const { code, out } = install(['--help']);
     expect(code).toBe(0);
-    for (const flag of ['--interactive', '--domain', '--email', '--ip', '--profile', '--wings', '--wings-domain', '--dry-run', '--staging']) {
+    for (const flag of ['--interactive', '--domain', '--email', '--ip', '--profile', '--wings', '--wings-domain', '--no-traefik', '--port', '--dry-run', '--staging']) {
       expect(out).toContain(flag);
     }
-    for (const name of ['PELICAN_DOMAIN', 'PELICAN_EMAIL', 'PELICAN_PROFILE', 'PELICAN_WINGS', 'PELICAN_IP', 'PELICAN_INTERACTIVE']) {
+    for (const name of ['PELICAN_DOMAIN', 'PELICAN_EMAIL', 'PELICAN_PROFILE', 'PELICAN_WINGS', 'PELICAN_IP', 'PELICAN_INTERACTIVE', 'PELICAN_TRAEFIK', 'PELICAN_PORT']) {
       expect(out).toContain(name);
     }
     expect(out).not.toContain('--yes'); // not asking is the default; there's nothing to say yes to
@@ -181,8 +181,10 @@ suite('install.sh files', () => {
       APP_URL: '${PANEL_URL}',
       APP_KEY: '${APP_KEY}',
       BEHIND_PROXY: 'true',
-      TRUSTED_PROXIES: '${PUBLIC_SUBNET}',
+      TRUSTED_PROXIES: '${TRUSTED_PROXIES}', // deploy.sh: PUBLIC_SUBNET with Traefik
     });
+    expect(panel.ports).toBeUndefined(); // only Traefik is reached from outside
+    expect(env.PROXY).toBe('traefik');
     expect(panel.environment.DB_CONNECTION).toBeUndefined();
     expect(panel.volumes).toContain('pelican-plugins:/var/www/html/plugins');
     expect(panel.deploy.labels).toBeUndefined();
@@ -282,6 +284,90 @@ suite('install.sh files', () => {
   });
 });
 
+const OWN = ['--no-traefik', '--domain', 'panel.example.com']; // the server's own proxy serves the Panel
+
+suite('install.sh without Traefik', () => {
+  test('the Panel listens on port 8000 for your proxy; no Traefik, no certificates, no email', () => {
+    const { code, out, dir } = dryRun(OWN);
+    expect(code).toBe(0);
+    expect(out).toContain('https://panel.example.com  ->  http://127.0.0.1:8000');
+    expect(out).toContain("block it in your provider's firewall");
+    expect(out).not.toContain('pelican_traefik');
+
+    expect(settings(dir)).toMatchObject({ PROXY: 'none', PANEL_PORT: '8000', PANEL_DOMAIN: 'panel.example.com', LE_EMAIL: '', TRUSTED_PROXIES: '10.204.0.0/24' });
+    const file = stack(dir);
+    expect(Object.keys(file.services)).toEqual(['panel']);
+    expect(Object.keys(file.volumes)).not.toContain('letsencrypt');
+    expect(file.services.panel.ports).toEqual([{ target: 80, published: '${PANEL_PORT}', protocol: 'tcp', mode: 'host' }]);
+    expect(file.services.panel.environment.TRUSTED_PROXIES).toBe('${TRUSTED_PROXIES}');
+    expect(readFileSync(join(dir, 'stack.yml'), 'utf8')).not.toMatch(/^#\/?(TRAEFIK|OWN_PROXY)$/m);
+
+    // The production profile works the same way, with its database and cache.
+    const production = stack(dryRun([...OWN, '--profile', 'production']).dir);
+    expect(Object.keys(production.services).sort()).toEqual(['cache', 'database', 'panel']);
+  });
+
+  test('as environment variables too, with another port', () => {
+    const { code, dir } = dryRun([], undefined, { PELICAN_TRAEFIK: '0', PELICAN_PORT: '8123', PELICAN_DOMAIN: 'panel.example.com' });
+    expect(code).toBe(0);
+    expect(settings(dir)).toMatchObject({ PROXY: 'none', PANEL_PORT: '8123' });
+  });
+
+  test('it needs a domain and a valid port, --port needs --no-traefik, and Wings keeps its ports', () => {
+    expect(dryRun(['--no-traefik', ...IP]).out).toContain('--no-traefik needs --domain');
+    expect(dryRun([...OWN, '--port', '0']).out).toContain('--port is a port number');
+    expect(dryRun([...OWN, '--port', '70000']).out).toContain('--port is a port number');
+    expect(dryRun([...OWN, '--port', 'http']).out).toContain('--port is a port number');
+    expect(dryRun([...BASE, '--port', '8123']).out).toContain('--port is for --no-traefik');
+    expect(dryRun([...OWN, '--wings', '--port', '8080']).out).toContain('Wings uses port 8080');
+  });
+
+  test('Wings needs no domain from the script: your proxy serves it', () => {
+    const { code, out, dir } = dryRun([...OWN, '--wings']);
+    expect(code).toBe(0);
+    expect(settings(dir).WINGS_DOMAIN).toBe('');
+    expect(out).toContain('forward it to\n         http://127.0.0.1:8080, with WebSocket upgrades');
+  });
+
+  test('a second run keeps it, and --traefik switches back', () => {
+    const { dir } = dryRun([...OWN, '--port', '8123']);
+    expect(dryRun([], dir).code).toBe(0);
+    expect(settings(dir)).toMatchObject({ PROXY: 'none', PANEL_PORT: '8123' });
+
+    expect(dryRun(['--traefik'], dir).out).toContain('--email (or PELICAN_EMAIL) is needed'); // Traefik's certificate needs it
+    expect(dryRun(['--traefik', '--email', 'admin@pelican.test'], dir).code).toBe(0);
+    expect(settings(dir)).toMatchObject({ PROXY: 'traefik', PANEL_DOMAIN: 'panel.example.com' });
+    expect(Object.keys(stack(dir).services).sort()).toEqual(['panel', 'traefik']);
+  });
+
+  test('a port and trusted proxies of your own survive a trip to Traefik and back', () => {
+    const { dir } = dryRun([...OWN, '--port', '8123']);
+    const file = join(dir, 'pelican.env');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^TRUSTED_PROXIES=.*$/m, "TRUSTED_PROXIES='10.204.0.0/24,192.0.2.7'"));
+    dryRun(['--traefik', '--email', 'admin@pelican.test'], dir);
+    expect(dryRun(['--no-traefik'], dir).code).toBe(0);
+    expect(settings(dir)).toMatchObject({ PROXY: 'none', PANEL_PORT: '8123', TRUSTED_PROXIES: '10.204.0.0/24,192.0.2.7' });
+  });
+
+  test('Wings is remembered on a second run, also without a domain of its own', () => {
+    const { dir } = dryRun([...OWN, '--wings']);
+    expect(settings(dir).WINGS).toBe('yes');
+    const again = dryRun([], dir);
+    expect(again.out).toContain('Wings:    port 8080');
+    expect(settings(dir).WINGS).toBe('yes');
+    expect(dryRun(['--no-wings'], dir).code).toBe(0);
+    expect(settings(dir).WINGS).toBe('no');
+  });
+
+  test('an install from before this option has no PROXY, and stays on Traefik', () => {
+    const { dir } = dryRun(BASE);
+    const file = join(dir, 'pelican.env');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^(PROXY|PANEL_PORT)=.*\n/gm, ''));
+    expect(dryRun([], dir).code).toBe(0);
+    expect(settings(dir).PROXY).toBe('traefik');
+  });
+});
+
 /** A dry run on a server whose /etc/os-release says `release` (PELICAN_OS_RELEASE, for the tests). */
 function dryRunOn(release) {
   const file = join(mkdtempSync(join(tmpdir(), 'pelican-os-')), 'os-release');
@@ -335,7 +421,7 @@ suite('deploy.sh', () => {
     const record = join(bin, 'calls');
     writeFileSync(
       join(bin, 'docker'),
-      `#!/bin/sh\n{ echo "ARGS $*"; echo "PANEL_URL=$PANEL_URL"; echo "PELICAN_DIR=$PELICAN_DIR"; echo "ACME_STORAGE=$ACME_STORAGE"; echo "APP_KEY_SET=\${APP_KEY:+yes}"; } >> "${record}"\n`,
+      `#!/bin/sh\n{ echo "ARGS $*"; echo "PANEL_URL=$PANEL_URL"; echo "PELICAN_DIR=$PELICAN_DIR"; echo "ACME_STORAGE=$ACME_STORAGE"; echo "APP_KEY_SET=\${APP_KEY:+yes}"; echo "TRUSTED_PROXIES=$TRUSTED_PROXIES"; } >> "${record}"\n`,
     );
     chmodSync(join(bin, 'docker'), 0o755);
     const result = Bun.spawnSync([BASH, join(dir, 'deploy.sh')], { env: { PATH: `${bin}:${process.env.PATH}` } });
@@ -356,6 +442,8 @@ suite('deploy.sh', () => {
     expect(calls).toContain('PANEL_URL=http://203.0.113.10');
     expect(calls).toContain(`PELICAN_DIR=${dir}`);
     expect(calls).toContain('APP_KEY_SET=yes');
+    expect(calls).toContain('TRUSTED_PROXIES=10.203.250.0/24'); // Traefik, on the public network
+    expect(calls).not.toContain('service rm');
 
     const http = routes(dir);
     expect(http.routers).toEqual({
@@ -433,6 +521,24 @@ suite('deploy.sh', () => {
     });
     expect(http.services['pelican-wings'].loadBalancer.servers).toEqual([{ url: 'http://10.204.0.1:8080' }]);
     expect(http.routers['pelican-to-https'].rule).toBe('Host(`panel.example.com`) || Host(`node.example.com`)');
+  });
+
+  test('without Traefik: no routes, the proxy trusted, and a Traefik from an earlier install removed', () => {
+    const { dir } = dryRun(OWN);
+    const { code, calls } = deploy(dir);
+    expect(code).toBe(0);
+    expect(calls).toContain('PANEL_URL=https://panel.example.com');
+    expect(calls).toContain('TRUSTED_PROXIES=10.204.0.0/24');
+    expect(existsSync(join(dir, 'traefik', 'pelican.yml'))).toBe(false);
+    // The stub docker says every service exists, so this is the path an install moving off Traefik takes.
+    expect(calls).toContain('ARGS service rm pelican_traefik');
+    expect(calls).toMatch(/ARGS stack deploy (--detach=true )?--compose-file stack\.yml pelican/);
+
+    const file = join(dir, 'pelican.env');
+    writeFileSync(file, readFileSync(file, 'utf8').replace("PANEL_PORT='8000'", "PANEL_PORT=''"));
+    const broken = deploy(dir);
+    expect(broken.code).not.toBe(0);
+    expect(broken.err).toContain('PROXY is none, so set PANEL_DOMAIN');
   });
 });
 
