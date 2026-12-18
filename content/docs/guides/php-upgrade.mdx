@@ -12,13 +12,14 @@ table below to check what PHP version you need for your version of Pelican.
 
 ## Install PHP
 
-In order to install PHP 8.5, you will need to run the following commands. Please keep in mind different operating systems
+In order to install PHP 8.5 on Ubuntu or Debian, add the [`packages.sury.org/php`](https://deb.sury.org/) repository and run the following commands. Please keep in mind different operating systems
 may have slightly different requirements for how these commands are formatted.
 
 ```bash
 # Add additional repository for PHP
-sudo add-apt-repository -y ppa:ondrej/php
 sudo apt -y update
+sudo apt -y install ca-certificates curl
+curl -sSL https://packages.sury.org/php/README.txt | sudo bash
 
 # Optional: Remove old PHP versions
 sudo apt -y purge php*
