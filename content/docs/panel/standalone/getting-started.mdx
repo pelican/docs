@@ -68,10 +68,20 @@ Finally, for some commands during the installation you need `curl`, `tar` and `u
 On Ubuntu and Debian, PHP 8.5 comes from the [`packages.sury.org/php`](https://deb.sury.org/) repository. These commands add it and install PHP with the extensions above, and `curl`, `tar` and `unzip`:
 
 ```sh
-sudo apt -y update
-sudo apt -y install ca-certificates curl tar unzip
-curl -sSL https://packages.sury.org/php/README.txt | sudo bash
-sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}
+sury_script=""
+if sury_script=$(mktemp) \
+  && sudo apt -y update \
+  && sudo apt -y install ca-certificates curl tar unzip \
+  && curl -fsSLo "$sury_script" https://packages.sury.org/php/README.txt \
+  && [ -s "$sury_script" ] \
+  && sudo bash "$sury_script"; then
+  rm -f "$sury_script"
+  sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}
+else
+  rm -f "$sury_script"
+  echo "Failed to configure packages.sury.org/php; aborting PHP installation." >&2
+  false
+fi
 ```
 
 The repository is for Ubuntu and Debian. On other systems, install PHP 8.5 or 8.4 and the same extensions from your system's packages. Check the version with `php -v`.

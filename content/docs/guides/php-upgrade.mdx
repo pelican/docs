@@ -12,20 +12,30 @@ table below to check what PHP version you need for your version of Pelican.
 
 ## Install PHP
 
-In order to install PHP 8.5 on Ubuntu or Debian, add the [`packages.sury.org/php`](https://deb.sury.org/) repository and run the following commands. Please keep in mind different operating systems
+To install PHP 8.5 on Ubuntu or Debian, add the [`packages.sury.org/php`](https://deb.sury.org/) repository and run the following commands. Please keep in mind different operating systems
 may have slightly different requirements for how these commands are formatted.
 
 ```bash
 # Add additional repository for PHP
-sudo apt -y update
-sudo apt -y install ca-certificates curl
-curl -sSL https://packages.sury.org/php/README.txt | sudo bash
+sury_script=""
+if sury_script=$(mktemp) \
+  && sudo apt -y update \
+  && sudo apt -y install ca-certificates curl \
+  && curl -fsSLo "$sury_script" https://packages.sury.org/php/README.txt \
+  && [ -s "$sury_script" ] \
+  && sudo bash "$sury_script"; then
+  rm -f "$sury_script"
 
-# Optional: Remove old PHP versions
-sudo apt -y purge php*
+  # Optional: Remove old PHP versions
+  sudo apt -y purge php*
 
-# Install PHP 8.5
-sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}
+  # Install PHP 8.5
+  sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}
+else
+  rm -f "$sury_script"
+  echo "Failed to configure packages.sury.org/php; aborting before modifying PHP packages." >&2
+  false
+fi
 ```
 
 ## Webserver Configuration
