@@ -196,7 +196,7 @@ export const DOCS_MOTIFS: Record<string, Motif> = {
     label: 'sh',
     lang: 'sh',
     lines: [
-      'curl -fsSLo "$sury_script" https://packages.sury.org/php/README.txt',
+      'curl -fsSL https://packages.sury.org/php/README.txt | sudo bash',
       'sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}',
     ],
   },
