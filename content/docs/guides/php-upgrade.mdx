@@ -12,20 +12,25 @@ table below to check what PHP version you need for your version of Pelican.
 
 ## Install PHP
 
-In order to install PHP 8.5, you will need to run the following commands. Please keep in mind different operating systems
-may have slightly different requirements for how these commands are formatted.
+If you previously added `ppa:ondrej/php` on Ubuntu, remove it before updating the package list. The deprecated PPA's changed label can cause `apt update` to fail.
 
 ```bash
-# Add additional repository for PHP
-sudo add-apt-repository -y ppa:ondrej/php
-sudo apt -y update
-
-# Optional: Remove old PHP versions
-sudo apt -y purge php*
-
-# Install PHP 8.5
-sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}
+sudo add-apt-repository -y --remove ppa:ondrej/php
 ```
+
+On Ubuntu and Debian, run these commands in Bash to add the [Sury PHP repository](https://deb.sury.org/) and install PHP 8.5.
+
+```bash
+(
+  set -eo pipefail
+  sudo apt -y update
+  sudo apt -y install ca-certificates curl
+  curl -fsSL https://packages.sury.org/php/README.txt | sudo bash
+  sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}
+)
+```
+
+If you want to remove an older PHP version, wait until you've updated your web server configuration and verified that the Panel works with PHP 8.5.
 
 ## Webserver Configuration
 

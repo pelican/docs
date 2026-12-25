@@ -195,7 +195,10 @@ export const DOCS_MOTIFS: Record<string, Motif> = {
     kind: 'code',
     label: 'sh',
     lang: 'sh',
-    lines: ['sudo add-apt-repository -y ppa:ondrej/php', 'sudo apt -y update', 'sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}'],
+    lines: [
+      'curl -fsSL https://packages.sury.org/php/README.txt | sudo bash',
+      'sudo apt -y install php8.5 php8.5-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl,sqlite3,fpm}',
+    ],
   },
   'guides/database-hosts': {
     kind: 'code',
