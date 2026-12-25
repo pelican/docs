@@ -1,6 +1,6 @@
 ---
 title: "Installing the Panel"
-description: "Install the Pelican Panel with Docker: the one-command script (Swarm, Traefik and automatic HTTPS, optionally MariaDB, Redis and Wings), or Compose by hand."
+description: "Install the Pelican Panel with Docker: the one-command script (Swarm, Traefik and automatic HTTPS or your own web server, optionally MariaDB, Redis and Wings), or Compose by hand."
 ---
 
 Pelican provides pre-built Docker images via GitHub Packages. `ghcr.io/pelican/panel:latest` is the current latest release, and `ghcr.io/pelican/panel:main` is built automatically from the current `main` branch. Docker is the recommended way to install the Panel. If you'd rather run it directly on your server, see the [standalone install](/docs/panel/standalone/getting-started).
@@ -33,10 +33,12 @@ It asks nothing: with no options it installs the Panel on your server's IP, with
     - With the production profile, **MariaDB** and **Redis** as well.
 5. with Wings, installs it [as in the Wings guide](/docs/wings/install). With a domain, Traefik also serves Wings' own domain, so Wings gets a certificate too.
 
+Already running NGINX, Caddy, Apache or a tunnel on this server? Pass `--no-traefik` and the script leaves out Traefik: the Panel listens on one port, and [your own proxy](#your-own-proxy) serves it.
+
 When it finishes, open the address it shows (`http://<your server's IP>/installer`, or `https://<your domain>/installer`) to create your admin account.
 
 <Admonition type="warning" title="Before you run it">
-    - Nothing else may use ports 80 or 443 (an earlier NGINX or Apache, or a Panel installed with Docker Compose).
+    - Nothing else may use ports 80 or 443 (an earlier NGINX or Apache, or a Panel installed with Docker Compose). To keep a web server you already run there, use [`--no-traefik`](#your-own-proxy).
     - Using a domain? Point its `A` record (and Wings' domain's, if you install Wings) at the server, and wait until it resolves.
     - With Cloudflare, keep the record **DNS only** (grey cloud) so Let's Encrypt can reach the server. You can turn the proxy on once the certificate is there.
 </Admonition>
@@ -78,6 +80,10 @@ curl -fsSL https://pelican.dev/install.sh | sudo bash -s -- \
 curl -fsSL https://pelican.dev/install.sh | sudo PELICAN_DOMAIN=panel.example.com \
   PELICAN_EMAIL=you@example.com PELICAN_PROFILE=production bash
 
+# Behind the NGINX (or other proxy) this server already runs, without Traefik
+curl -fsSL https://pelican.dev/install.sh | sudo bash -s -- \
+  --no-traefik --domain panel.example.com
+
 # Asked one question at a time, with explanations
 curl -fsSL https://pelican.dev/install.sh | sudo bash -s -- --interactive
 ```
@@ -90,10 +96,12 @@ curl -fsSL https://pelican.dev/install.sh | sudo bash -s -- --interactive
 | `--profile quick\|production` | `PELICAN_PROFILE` | Which [profile](#profiles) to run (default `quick`) |
 | `--wings`, `--no-wings` | `PELICAN_WINGS=1` or `0` | Also install Wings on this server (default: no). Without a domain it's on `http://<server IP>:8080` |
 | `--wings-domain DOMAIN` | `PELICAN_WINGS_DOMAIN` | Wings' own domain, such as `node.example.com`: needed for Wings when the Panel has a domain |
+| `--no-traefik`, `--traefik` | `PELICAN_TRAEFIK=0` or `1` | Leave out Traefik, for a server that already runs a web server or proxy on ports 80 and 443: the Panel listens on `--port`, and [your proxy](#your-own-proxy) serves `--domain` with HTTPS. Needs `--domain`, but not `--email`. `--traefik` switches back (default: Traefik) |
+| `--port PORT` | `PELICAN_PORT` | The port the Panel listens on with `--no-traefik` (default `8000`) |
 | `--dir PATH` | `PELICAN_DIR` | Where the stack's files go (default `/opt/pelican`) |
 | `--image IMAGE` | `PELICAN_IMAGE` | Another Panel image, e.g. a fixed version |
-| `--staging` | `PELICAN_STAGING=1` | Use Let's Encrypt's staging server: test certificates, without its rate limits |
-| `--skip-dns-check` | `PELICAN_SKIP_DNS_CHECK=1` | Don't check the domains point here (behind NAT, or DNS set up afterwards). Without it, a domain that doesn't point here stops the install |
+| `--staging` | `PELICAN_STAGING=1` | With Traefik, use Let's Encrypt's staging server: test certificates, without its rate limits |
+| `--skip-dns-check` | `PELICAN_SKIP_DNS_CHECK=1` | Don't check the domains point here (behind NAT, or DNS set up afterwards). Without it, a domain that doesn't point here stops the install. Never checked with `--no-traefik` |
 | `--dry-run` | `PELICAN_DRY_RUN=1` | Show what it would do and write the files to a temp folder, changing nothing. Needs no root, so you can try it anywhere |
 | `--interactive` | `PELICAN_INTERACTIVE=1` | Ask for each choice instead, with explanations |
 
@@ -108,6 +116,68 @@ bash install.sh --dry-run --domain panel.example.com --email you@example.com
 sudo bash install.sh --domain panel.example.com --email you@example.com
 ```
 
+### Your own proxy
+
+If this server already has a web server or proxy on ports 80 and 443 (NGINX, Caddy, Apache, HAProxy, a Cloudflare Tunnel), install without Traefik:
+
+```sh
+curl -fsSL https://pelican.dev/install.sh | sudo bash -s -- --no-traefik --domain panel.example.com
+```
+
+The Panel then listens on `http://127.0.0.1:8000` (choose another port with `--port`), and your proxy serves `https://panel.example.com` and forwards to it. Your proxy gets the certificate, so the script doesn't ask for an email or check the domain's DNS. It sends the address visitors came from and the scheme in the `X-Forwarded-For` and `X-Forwarded-Proto` headers, and allows uploads of 100 MB. With NGINX:
+
+```nginx title="/etc/nginx/sites-available/pelican.conf"
+server {
+    listen 80;
+    server_name panel.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name panel.example.com;
+
+    ssl_certificate /etc/letsencrypt/live/panel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
+
+    client_max_body_size 100m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 600s;
+    }
+}
+```
+
+With Caddy, which gets the certificate and sets the headers itself:
+
+```caddyfile title="Caddyfile"
+panel.example.com {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+The Panel trusts these headers only from the addresses in `TRUSTED_PROXIES` in `pelican.env`. A proxy installed on this server and pointed at `127.0.0.1` reaches the Panel through Docker's `docker_gwbridge` network, which is already listed there. A proxy in a container (such as NGINX Proxy Manager) or on another server comes from its own address: add that (comma-separated) and run `sudo /opt/pelican/deploy.sh`. Otherwise the Panel ignores the headers, sees every visitor as your proxy and builds `http://` links.
+
+<Admonition type="warning" title="Close the Panel's port">
+    Docker publishes the port on every address of the server, and `ufw` doesn't filter Docker's ports. Block it (`8000`, or your `--port`) in your provider's firewall, so the Panel is only reached through your proxy, with HTTPS.
+</Admonition>
+
+With `--wings`, Wings is also yours to serve: give it its own domain on your proxy, forwarded to `http://127.0.0.1:8080` with WebSocket upgrades (the server console uses them). For NGINX, a second `server` block like the one above, with `proxy_pass http://127.0.0.1:8080;` and:
+
+```nginx
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+```
+
+Then create the node as in [Wings on the same server](#wings-on-the-same-server) with a domain, using Wings' domain on your proxy as the FQDN.
+
+To move to Traefik later, stop your web server and run the script again with `--traefik --email you@example.com` (and `--wings-domain node.example.com` if Wings runs here). To move off it, run it with `--no-traefik`: it removes Traefik and frees ports 80 and 443.
+
 ### Your files
 
 Everything the script sets up is in `/opt/pelican`:
@@ -117,7 +187,7 @@ Everything the script sets up is in `/opt/pelican`:
 | `pelican.env` | Your settings, the `APP_KEY` and the database passwords. Readable by root only. |
 | `stack.yml` | The services, with every value taken from `pelican.env` |
 | `deploy.sh` | Applies `pelican.env` and `stack.yml` to the running stack |
-| `traefik/pelican.yml` | Traefik's routes, written by `deploy.sh` from `pelican.env` (add your own files next to it) |
+| `traefik/pelican.yml` | Traefik's routes, written by `deploy.sh` from `pelican.env` (add your own files next to it). Not used with `--no-traefik` |
 
 <Admonition type="danger" title="Back up pelican.env">
     `APP_KEY` encrypts parts of your Panel's data. Copy `pelican.env` somewhere safe, off the server: if it's lost, that data can't be recovered, **even with database backups**.
@@ -150,12 +220,12 @@ With `--wings`, the script installs Wings and enables its service. Wings itself 
 
 Without a domain, Wings is reached directly on `http://<server IP>:8080`. In the Panel, create the node with the server's IP as the FQDN, **HTTP**, **Not Behind Proxy** and port `8080`; then copy its configuration to `/etc/pelican/config.yml` and start Wings. When you add a domain for the Panel later, Wings needs one too (HTTPS on the Panel means HTTPS on Wings): run the script again with `--wings-domain` and update the node.
 
-With a domain, Traefik serves Wings' domain over HTTPS:
+With a domain, Traefik serves Wings' domain over HTTPS (with `--no-traefik`, [your proxy does](#your-own-proxy)):
 
 1. In the Panel, go to **Admin → Nodes → Create**. Use Wings' domain as the FQDN, choose **HTTPS** and **Behind Proxy**, and set the port the Panel connects to as `443` and the port Wings listens on as `8080`.
-2. Copy the node's configuration to `/etc/pelican/config.yml`, or run its **Auto Deploy** command. Traefik handles HTTPS, so in that file `api.port` is `8080` and `api.ssl.enabled` is `false`.
+2. Copy the node's configuration to `/etc/pelican/config.yml`, or run its **Auto Deploy** command. Traefik (or your proxy) handles HTTPS, so in that file `api.port` is `8080` and `api.ssl.enabled` is `false`.
 3. Start Wings: `sudo systemctl start wings`.
-4. Open SFTP (port `2022`) and the ports you allocate to game servers in your provider's firewall. When `ufw` is active the script opens 80, 443 and 2022 in it; game server ports are yours to open.
+4. Open SFTP (port `2022`) and the ports you allocate to game servers in your provider's firewall. When `ufw` is active the script opens 2022 in it, and with Traefik 80 and 443; game server ports are yours to open.
 
 Wings on other servers is installed [the usual way](/docs/wings/install).
 

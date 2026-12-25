@@ -45,13 +45,16 @@ Read these pages first and follow them exactly:
 
 Before any command, ask me, one question at a time, and explain the choice in plain words:
 1. The output of `cat /etc/os-release` and `systemd-detect-virt`, to check the server can run Docker.
-2. Whether I have a domain for the panel with its DNS A record pointing at this server. Without one,
+2. Whether this server already runs a web server or proxy on ports 80 and 443 that I want to keep
+   (NGINX, Apache, Caddy, a tunnel). If so, use --no-traefik with a domain: my proxy serves the panel
+   and forwards to the port the script prints, as the section "Your own proxy" shows.
+3. Whether I have a domain for the panel with its DNS A record pointing at this server. Without one,
    the panel is served over plain HTTP on the server's IP: fine to try it, but recommend adding a
    domain (HTTPS) before real use. A domain can be added later by running the script again.
-3. If I use a domain: the email for Let's Encrypt (a real address: example.com addresses are refused).
-4. Which profile: "quick" (SQLite, the least to run: one server, a small community) or "production"
+4. If I use a domain with Traefik: the email for Let's Encrypt (a real address: example.com addresses are refused).
+5. Which profile: "quick" (SQLite, the least to run: one server, a small community) or "production"
    (MariaDB and Redis: more users, servers and nodes). Recommend one from my answers.
-5. Whether Wings should run on this same server, and with a panel domain, Wings' own domain (e.g. node.example.com).
+6. Whether Wings should run on this same server, and with a panel domain, Wings' own domain (e.g. node.example.com).
 
 Then:
 - Write the exact command with my answers as options (the script asks nothing itself; anything

@@ -6,6 +6,8 @@
 #   curl -fsSL https://pelican.dev/install.sh | sudo bash -s -- --domain panel.example.com \
 #     --email you@example.com --profile production                        # HTTPS on a domain
 #   curl -fsSL https://pelican.dev/install.sh | sudo bash -s -- --interactive  # asks you
+#   curl -fsSL https://pelican.dev/install.sh | sudo bash -s -- --no-traefik \
+#     --domain panel.example.com          # your own NGINX/Caddy/tunnel serves it, no Traefik
 #
 # It asks nothing unless you pass --interactive: what you don't pass takes its default. Every
 # option can also be an environment variable (PELICAN_DOMAIN, PELICAN_EMAIL, ... see --help),
@@ -19,7 +21,8 @@
 # the Panel behind it. Without a domain the Panel is served on http://<this server's IP>; with
 # --domain, Traefik gets a Let's Encrypt certificate on the first request and serves HTTPS (add
 # the domain later and it switches). "production" adds MariaDB and Redis. With --wings it also
-# installs Wings (the binary and systemd service, as in the docs).
+# installs Wings (the binary and systemd service, as in the docs). With --no-traefik there's no
+# Traefik: the Panel listens on one port (8000) for the web server or proxy you already run.
 #
 # Settings live in /opt/pelican/pelican.env; change one and run /opt/pelican/deploy.sh. Running
 # this script again keeps your keys and passwords, and updates the stack.
@@ -68,6 +71,10 @@ interactive=false
 truthy "${PELICAN_INTERACTIVE:-}" && interactive=true
 dry_run=false
 truthy "${PELICAN_DRY_RUN:-}" && dry_run=true
+with_traefik=""
+truthy "${PELICAN_TRAEFIK:-}" && with_traefik=yes
+falsy "${PELICAN_TRAEFIK:-}" && with_traefik=no
+panel_port="${PELICAN_PORT:-}"
 
 usage() {
   cat <<EOF
@@ -93,6 +100,12 @@ environment variable in brackets; the option wins if both are set.
   --wings-domain DOMAIN  Wings' address with HTTPS, e.g. node.example.com (needs --wings and
                          --domain; without them Wings is on http://<IP>:8080)
                          [PELICAN_WINGS_DOMAIN]
+  --no-traefik           No Traefik: for a server that already runs a web server or proxy
+                         (NGINX, Caddy, a tunnel) on ports 80/443. The Panel listens on
+                         --port, and yours serves --domain with HTTPS and forwards to it.
+                         --traefik switches back.  [PELICAN_TRAEFIK=0/1]
+  --port PORT            The port the Panel listens on with --no-traefik (default 8000)
+                         [PELICAN_PORT]
   --dir PATH             Where the stack's files go (default $DEFAULT_DIR)  [PELICAN_DIR]
   --image IMAGE          Panel image (default $PANEL_IMAGE_DEFAULT)  [PELICAN_IMAGE]
   --staging              Use Let's Encrypt's staging server (test certificates, no rate
@@ -117,6 +130,9 @@ while [[ $# -gt 0 ]]; do
     --wings) with_wings=yes; shift ;;
     --no-wings) with_wings=no; shift ;;
     --wings-domain) wings_domain="${2:?--wings-domain needs a value}"; shift 2 ;;
+    --traefik) with_traefik=yes; shift ;;
+    --no-traefik) with_traefik=no; shift ;;
+    --port) panel_port="${2:?--port needs a value}"; shift 2 ;;
     --dir) dir="${2:?--dir needs a value}"; shift 2 ;;
     --image) panel_image="${2:?--image needs a value}"; shift 2 ;;
     --staging) staging=true; shift ;;
@@ -205,6 +221,8 @@ detect_ip() {
   valid_ip "$found" && printf '%s' "$found"
 }
 
+valid_port() { [[ "$1" =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 )); }
+
 valid_email() { [[ "$1" =~ ^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,63}$ ]]; }
 
 # secret LENGTH: letters and digits only, so it is safe in YAML, .env files and URLs.
@@ -259,8 +277,39 @@ old_profile="$(setting PROFILE)"
 profile="${profile:-$old_profile}"
 wings_domain="${wings_domain:-$(setting WINGS_DOMAIN)}"
 [[ -z "$with_wings" && -n "$wings_domain" ]] && with_wings=yes
+[[ -z "$with_wings" && "$(setting WINGS)" == yes ]] && with_wings=yes # Wings without a domain
 panel_image="${panel_image:-$(setting PANEL_IMAGE)}"
 panel_image="${panel_image:-$PANEL_IMAGE_DEFAULT}"
+
+# Traefik, or the web server or proxy this server already runs (PROXY='none' in pelican.env).
+port_given="$panel_port"
+if [[ -z "$with_traefik" ]]; then
+  case "$(setting PROXY)" in
+    none) with_traefik=no ;;
+    traefik) with_traefik=yes ;;
+  esac
+fi
+if [[ -z "$with_traefik" ]]; then
+  if can_ask; then
+    info "Traefik takes ports 80 and 443 and gets the HTTPS certificate. If this server already"
+    info "runs a web server or proxy (NGINX, Caddy, a tunnel), answer n: the Panel then listens on"
+    info "one port, and yours forwards to it."
+  fi
+  if confirm "Use Traefik on ports 80 and 443?" "y"; then with_traefik=yes; else with_traefik=no; fi
+fi
+if [[ "$with_traefik" == yes && -n "$port_given" ]]; then
+  die "--port is for --no-traefik: with Traefik, the Panel is on ports 80 and 443."
+fi
+panel_port="${panel_port:-$(setting PANEL_PORT)}"
+if [[ "$with_traefik" == no ]]; then
+  panel_port="${panel_port:-8000}"
+  valid_port "$panel_port" || die "--port is a port number (1-65535), not \"$panel_port\"."
+  if [[ -z "$domain" ]]; then
+    can_ask && info "Your proxy serves the Panel on a domain, with HTTPS, and forwards it to port $panel_port."
+    ask domain "Domain your proxy serves the Panel on, e.g. panel.example.com" ""
+    [[ -n "$domain" ]] || die "--no-traefik needs --domain (or PELICAN_DOMAIN): the address your own proxy serves the Panel on, with HTTPS, e.g. panel.example.com."
+  fi
+fi
 
 if [[ -z "$domain" && -z "$(setting PANEL_IP)" ]]; then
   if can_ask; then
@@ -271,6 +320,9 @@ if [[ -z "$domain" && -z "$(setting PANEL_IP)" ]]; then
 fi
 if [[ -n "$domain" ]]; then
   valid_domain "$domain" || die "\"$domain\" isn't a domain name like panel.example.com."
+fi
+# Let's Encrypt's notices: only Traefik gets certificates (without it, your proxy has its own).
+if [[ -n "$domain" && "$with_traefik" == yes ]]; then
   if [[ -z "$email" ]]; then
     $interactive || die "--email (or PELICAN_EMAIL) is needed with --domain: Let's Encrypt sends certificate notices to it."
     ask email "Your email, for Let's Encrypt" ""
@@ -314,13 +366,19 @@ if [[ -z "$with_wings" ]]; then
   if confirm "Install Wings on this server too, to run game servers here?" "n"; then with_wings=yes; else with_wings=no; fi
 fi
 if [[ "$with_wings" == yes && -n "$domain" ]]; then
-  # The Panel uses HTTPS, so Wings must too: it gets its own domain, through Traefik.
-  if [[ -z "$wings_domain" ]]; then
+  # The Panel uses HTTPS, so Wings must too: it gets its own domain, through Traefik (without
+  # Traefik, your proxy serves it, and the domain is only shown in the summary).
+  if [[ -z "$wings_domain" && "$with_traefik" == yes ]]; then
     $interactive || die "--wings-domain (or PELICAN_WINGS_DOMAIN) is needed with --wings and --domain (e.g. node.example.com): with HTTPS, Wings needs its own domain."
     ask wings_domain "Wings' domain (its DNS must point here too), e.g. node.example.com" ""
   fi
-  valid_domain "$wings_domain" || die "\"$wings_domain\" isn't a domain name like node.example.com."
-  [[ "$wings_domain" != "$domain" ]] || die "Wings needs its own domain, not the Panel's ($domain)."
+  if [[ -n "$wings_domain" ]]; then
+    valid_domain "$wings_domain" || die "\"$wings_domain\" isn't a domain name like node.example.com."
+    [[ "$wings_domain" != "$domain" ]] || die "Wings needs its own domain, not the Panel's ($domain)."
+  fi
+  if [[ "$with_traefik" == no ]] && (( panel_port == 8080 || panel_port == 2022 )); then
+    die "Wings uses port $panel_port: give the Panel another one with --port."
+  fi
 elif [[ -n "$wings_domain" && -z "$domain" ]]; then
   die "--wings-domain needs --domain: without a domain the Panel uses HTTP, and Wings is reached at http://<IP>:8080."
 else
@@ -353,10 +411,15 @@ if [[ -n "$domain" ]]; then
 else
   panel_url="http://${ip:-<server IP>}"
 fi
-info "Panel:    $panel_url ($profile profile)"
+if [[ "$with_traefik" == yes ]]; then
+  info "Panel:    $panel_url ($profile profile)"
+else
+  info "Panel:    $panel_url ($profile profile), served by your proxy from http://127.0.0.1:$panel_port"
+fi
 [[ -z "$domain" ]] && warn "No domain: the Panel is served over plain HTTP. Add a domain for HTTPS before you rely on it (see the summary)."
 if [[ "$with_wings" == yes ]]; then
-  if [[ -n "$wings_domain" ]]; then info "Wings:    https://$wings_domain (on this server)"; else info "Wings:    http://${ip:-<IP>}:8080 (on this server)"; fi
+  if [[ "$with_traefik" == no ]]; then info "Wings:    port 8080 on this server, for your proxy"
+  elif [[ -n "$wings_domain" ]]; then info "Wings:    https://$wings_domain (on this server)"; else info "Wings:    http://${ip:-<IP>}:8080 (on this server)"; fi
 fi
 info "Files:    $dir"
 $staging && warn "Let's Encrypt staging: browsers won't trust the certificate. Drop --staging for a real one."
@@ -371,7 +434,7 @@ fi
 
 step "Checking this server"
 if $dry_run; then
-  info "Skipped in a dry run: root, operating system, virtualization, ports 80/443 and DNS."
+  info "Skipped in a dry run: root, operating system, virtualization, free ports and DNS."
 else
   [[ $EUID -eq 0 ]] || die "Run it as root, or with sudo: curl -fsSL https://pelican.dev/install.sh | sudo bash"
   [[ "$(uname -s)" == Linux ]] || die "Pelican runs on Linux; this is $(uname -s)."
@@ -396,21 +459,35 @@ else
     *) ok "Virtualization: ${virt:-unknown}" ;;
   esac
 
-  # Ports 80 and 443 must be free for Traefik, or already this stack's Traefik (a second run).
-  for port in 80 443; do
+  # The ports must be free, or already this stack's (a second run): 80 and 443 for Traefik, or
+  # the Panel's own port without it.
+  if [[ "$with_traefik" == yes ]]; then
+    ports=(80 443) owner="traefik" ports_label="Ports 80 and 443 are"
+  else
+    ports=("$panel_port") owner="panel" ports_label="Port $panel_port is"
+  fi
+  for port in "${ports[@]}"; do
     holder="$(ss -ltnpH "sport = :$port" 2>/dev/null | grep -oE 'users:\(\("[^"]+' | head -1 | cut -d'"' -f2 || true)"
     [[ -n "$holder" ]] || continue
     if [[ "$holder" == docker* ]] && command -v docker >/dev/null 2>&1; then
       container="$(docker ps --filter "publish=$port" --format '{{.Names}}' 2>/dev/null | head -1 || true)"
-      [[ "$container" == "${STACK}_traefik."* ]] && { ports_note=" (already this stack's Traefik)"; continue; }
+      [[ "$container" == "${STACK}_${owner}."* ]] && { ports_note=" (already this stack's)"; continue; }
       holder="the container ${container:-$holder}"
     fi
-    die "Port $port is in use by $holder. Traefik needs ports 80 and 443: stop it (an earlier web server or Panel?) and run this again."
+    if [[ "$with_traefik" == yes ]]; then
+      die "Port $port is in use by $holder. Traefik needs ports 80 and 443: stop it (an earlier web server or Panel?) and run this again, or keep it and pass --no-traefik to put the Panel behind it."
+    fi
+    die "Port $port is in use by $holder. Pick a free port for the Panel with --port."
   done
-  ok "Ports 80 and 443 are free${ports_note:-}"
+  ok "$ports_label free${ports_note:-}"
 
-  # DNS: Let's Encrypt can only issue a certificate if the domain reaches this server.
-  $check_dns || info "DNS check skipped (--skip-dns-check)."
+  # DNS: Let's Encrypt can only issue a certificate if the domain reaches this server. Without
+  # Traefik the domain may point at another proxy or a tunnel, and its certificate isn't ours.
+  if [[ "$with_traefik" == no ]]; then
+    check_dns=false
+    info "DNS check skipped: your own proxy serves $domain."
+  fi
+  $check_dns || [[ "$with_traefik" == no ]] || info "DNS check skipped (--skip-dns-check)."
   $check_dns && public_ip="$(curl -4 -fsS --max-time 5 https://ipv4.icanhazip.com 2>/dev/null | tr -d '[:space:]' || true)"
   for name in ${domain:+"$domain"} ${wings_domain:+"$wings_domain"}; do
     $check_dns || break
@@ -553,8 +630,10 @@ node_id="this-node"
 $dry_run || node_id="$(docker info --format '{{.Swarm.NodeID}}')"
 
 gw_ip="${GWBRIDGE_SUBNET%.*}.1"
+gw_subnet="$GWBRIDGE_SUBNET"
 if ! $dry_run; then
   gw_ip="$(docker network inspect docker_gwbridge --format '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null || echo "$gw_ip")"
+  gw_subnet="$(docker network inspect docker_gwbridge --format '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null || echo "$gw_subnet")"
 fi
 
 # ---- Files ---------------------------------------------------------------------------------
@@ -574,6 +653,18 @@ mkdir -p "$dir/traefik"
   echo "LE_EMAIL='$email'"
   echo "LE_CA_SERVER='$le_server'"
   echo "PANEL_IMAGE='$panel_image'"
+  echo "# traefik: Traefik serves the Panel on ports 80 and 443. none: your own web server or proxy"
+  echo "# does, forwarding to http://127.0.0.1:PANEL_PORT. To switch, run install.sh again with"
+  echo "# --traefik or --no-traefik (stack.yml changes too)."
+  echo "PROXY='$([[ "$with_traefik" == yes ]] && echo traefik || echo none)'"
+  echo "# Used with PROXY='none' (kept with Traefik, for switching back): the port the Panel listens"
+  echo "# on, and where your proxy's requests come from as the Panel sees them. A proxy on this"
+  echo "# server connecting to 127.0.0.1 comes through docker_gwbridge; add your proxy's address"
+  echo "# (comma-separated) if it runs in a container or on another server."
+  echo "PANEL_PORT='$panel_port'"
+  trusted="$(setting TRUSTED_PROXIES)"
+  [[ "$with_traefik" == no ]] && trusted="${trusted:-$gw_subnet}"
+  echo "TRUSTED_PROXIES='$trusted'"
   # The version this script pins (a new script moves Traefik along); PELICAN_TRAEFIK_IMAGE for another.
   echo "TRAEFIK_IMAGE='${PELICAN_TRAEFIK_IMAGE:-$TRAEFIK_IMAGE_DEFAULT}'"
   echo "PUBLIC_SUBNET='$PUBLIC_SUBNET'"
@@ -583,6 +674,7 @@ mkdir -p "$dir/traefik"
     echo "DB_PASSWORD='$db_password'"
     echo "DB_ROOT_PASSWORD='$db_root_password'"
   fi
+  echo "WINGS='$with_wings'"
   echo "WINGS_DOMAIN='$wings_domain'"
   echo "WINGS_UPSTREAM='$(setting WINGS_UPSTREAM | grep . || echo "http://$gw_ip:8080")'"
 } >"$env_file"
@@ -594,6 +686,7 @@ cat >"$dir/stack.yml" <<'YAML'
 # The Pelican stack, written by pelican.dev/install.sh. Deploy it with ./deploy.sh, which reads
 # the ${...} values from pelican.env. Docs: https://pelican.dev/docs/panel/install/
 services:
+#TRAEFIK
   traefik:
     image: ${TRAEFIK_IMAGE}
     command:
@@ -634,6 +727,7 @@ services:
       restart_policy:
         condition: any
 
+#/TRAEFIK
   panel:
     image: ${PANEL_IMAGE}
     environment:
@@ -642,14 +736,24 @@ services:
       APP_ENV: production
       APP_DEBUG: "false"
       XDG_DATA_HOME: /pelican-data
-      # Traefik takes the requests (and terminates HTTPS) and forwards them over the public network.
+      # A proxy takes the requests and terminates HTTPS: Traefik over the public network, or
+      # your own (PROXY='none') through the port below. deploy.sh sets who is trusted.
       BEHIND_PROXY: "true"
-      TRUSTED_PROXIES: "${PUBLIC_SUBNET}"
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES}"
 #PRODUCTION_ENV
     volumes:
       - pelican-data:/pelican-data
       - pelican-logs:/var/www/html/storage/logs
       - pelican-plugins:/var/www/html/plugins
+#OWN_PROXY
+    ports:
+      # Your web server or proxy forwards to this port (PANEL_PORT); "host" mode keeps the
+      # address requests come from.
+      - target: 80
+        published: ${PANEL_PORT}
+        protocol: tcp
+        mode: host
+#/OWN_PROXY
     networks:
       - public
 #PRODUCTION_NETWORK
@@ -665,7 +769,9 @@ services:
 #PRODUCTION_SERVICES
 
 volumes:
+#TRAEFIK
   letsencrypt:
+#/TRAEFIK
   pelican-data:
   pelican-logs:
   pelican-plugins:
@@ -756,8 +862,23 @@ fill PRODUCTION_NETWORK "$production_network"
 fill PRODUCTION_SERVICES "$production_services"
 fill PRODUCTION_VOLUMES "$production_volumes"
 fill PRODUCTION_NETWORKS "$production_networks"
+
+# section NAME KEEP: the lines between "#NAME" and "#/NAME" stay when KEEP is yes, or go; the
+# marker lines go either way.
+section() {
+  local name="$1" keep="$2" file="$dir/stack.yml" out="" line inside=false
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "#$name" ]]; then inside=true; continue; fi
+    if [[ "$line" == "#/$name" ]]; then inside=false; continue; fi
+    $inside && [[ "$keep" != yes ]] && continue
+    out+="$line"$'\n'
+  done <"$file"
+  printf '%s' "$out" >"$file"
+}
+section TRAEFIK "$with_traefik"
+section OWN_PROXY "$([[ "$with_traefik" == no ]] && echo yes || echo no)"
 chmod 644 "$dir/stack.yml"
-ok "stack.yml (the services: Traefik, the Panel$([[ "$profile" == production ]] && echo ", MariaDB, Redis"))"
+ok "stack.yml (the services: $([[ "$with_traefik" == yes ]] && echo "Traefik, ")the Panel$([[ "$profile" == production ]] && echo ", MariaDB, Redis"))"
 
 cat >"$dir/deploy.sh" <<'DEPLOY'
 #!/bin/bash
@@ -782,9 +903,24 @@ else
   export ACME_STORAGE
 fi
 
+# Who serves the Panel: Traefik (in this stack), or your own web server or proxy (none).
+PROXY="${PROXY:-traefik}"
+case "$PROXY" in
+  traefik) export TRUSTED_PROXIES="$PUBLIC_SUBNET" ;; # Traefik reaches the Panel over "public"
+  none)
+    if [[ -z "${PANEL_DOMAIN:-}" || -z "${PANEL_PORT:-}" ]]; then
+      echo "PROXY is none, so set PANEL_DOMAIN (the domain your proxy serves) and PANEL_PORT in pelican.env." >&2
+      exit 1
+    fi
+    export TRUSTED_PROXIES="${TRUSTED_PROXIES:-127.0.0.1}" ;;
+  *)
+    echo "PROXY in pelican.env is traefik or none, not \"$PROXY\"." >&2
+    exit 1 ;;
+esac
+
 # The Panel's address: its domain with HTTPS, or the server's IP over HTTP until it has one.
 if [[ -n "${PANEL_DOMAIN:-}" ]]; then
-  if [[ -z "${LE_EMAIL:-}" ]]; then
+  if [[ "$PROXY" == traefik && -z "${LE_EMAIL:-}" ]]; then
     echo "PANEL_DOMAIN is set, so LE_EMAIL is needed too (Let's Encrypt's notices): add it to pelican.env." >&2
     exit 1
   fi
@@ -799,7 +935,7 @@ fi
 # Traefik's routes (file provider, watched): rewritten from pelican.env on every deploy.
 mkdir -p traefik
 rm -f traefik/wings.yml # an older name of this file
-{
+if [[ "$PROXY" == traefik ]]; then {
   echo "# Written by deploy.sh from pelican.env: change the settings there, not here."
   echo "http:"
   echo "  routers:"
@@ -862,7 +998,14 @@ rm -f traefik/wings.yml # an older name of this file
     echo "        servers:"
     echo "          - url: \"$WINGS_UPSTREAM\""
   fi
-} >traefik/pelican.yml
+} >traefik/pelican.yml; fi
+
+# An install that moved from Traefik to its own proxy: stack.yml no longer has Traefik, but
+# docker stack deploy leaves services the file dropped running (here, holding ports 80 and 443).
+if [[ "$PROXY" == none ]] && docker service inspect pelican_traefik >/dev/null 2>&1; then
+  echo "Removing Traefik (PROXY is none: your own proxy serves the Panel)."
+  docker service rm pelican_traefik >/dev/null
+fi
 
 # --detach=true: start the update and return (newer Docker asks for it to be explicit).
 detach=()
@@ -919,18 +1062,30 @@ fi
 # ---- Firewall ------------------------------------------------------------------------------
 if ! $dry_run && command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
   step "Firewall (ufw)"
-  ufw allow 80/tcp >/dev/null
-  ufw allow 443/tcp >/dev/null
+  allowed=()
+  if [[ "$with_traefik" == yes ]]; then
+    ufw allow 80/tcp >/dev/null
+    ufw allow 443/tcp >/dev/null
+    allowed+=(80 443)
+  fi # without Traefik, your proxy's ports are yours, and it reaches the Panel on this server
   if [[ "$with_wings" == yes ]]; then
     ufw allow 2022/tcp >/dev/null # SFTP
-    if [[ -n "$wings_domain" ]]; then
+    allowed+=("2022 (SFTP)")
+    if [[ "$with_traefik" == no ]]; then
+      : # your proxy reaches Wings on this server
+    elif [[ -n "$wings_domain" ]]; then
       # Traefik reaches Wings over docker_gwbridge; nothing else needs 8080.
       ufw allow in on docker_gwbridge to any port 8080 proto tcp >/dev/null
     else
       ufw allow 8080/tcp >/dev/null # browsers and the Panel reach Wings directly
+      allowed+=("8080 (Wings)")
     fi
   fi
-  ok "Allowed 80 and 443$([[ "$with_wings" == yes ]] && echo ", 2022 (SFTP) and 8080 (Wings)")"
+  if [[ ${#allowed[@]} -gt 0 ]]; then
+    ok "Allowed $(printf '%s, ' "${allowed[@]}" | sed 's/, $//')"
+  else
+    ok "Nothing to open: your proxy keeps its own ports"
+  fi
 fi
 
 # ---- Deploy --------------------------------------------------------------------------------
@@ -954,7 +1109,10 @@ if ! $dry_run; then
 
   ready=false
   check=(curl -fsS --max-time 5 -o /dev/null)
-  if [[ -n "$domain" ]]; then
+  if [[ "$with_traefik" == no ]]; then
+    info "Waiting for the Panel on port $panel_port (the first start runs for a minute or two)..."
+    target="http://127.0.0.1:$panel_port/up" # your proxy's HTTPS isn't ours to check
+  elif [[ -n "$domain" ]]; then
     info "Waiting for the Panel and its certificate (the first start runs for a minute or two)..."
     target="https://$domain/up"
     $staging && check+=(-k) # the staging certificate isn't trusted, by design
@@ -970,12 +1128,14 @@ if ! $dry_run; then
     sleep 5
   done
   if $ready; then
-    if [[ -n "$domain" ]]; then
+    if [[ "$with_traefik" == no ]]; then
+      ok "The Panel answers on http://127.0.0.1:$panel_port"
+    elif [[ -n "$domain" ]]; then
       ok "$panel_url answers$($staging || echo ", with a valid certificate")"
     else
       ok "$panel_url answers"
     fi
-  elif [[ -n "$domain" ]] && curl -kfsS --max-time 5 -o /dev/null --resolve "$domain:443:127.0.0.1" "https://$domain/up" 2>/dev/null; then
+  elif [[ "$with_traefik" == yes && -n "$domain" ]] && curl -kfsS --max-time 5 -o /dev/null --resolve "$domain:443:127.0.0.1" "https://$domain/up" 2>/dev/null; then
     warn "The Panel runs, but the certificate isn't there yet. Check: docker service logs ${STACK}_traefik 2>&1 | grep -i acme"
   else
     warn "The Panel hasn't answered yet. Check: docker service ps ${STACK}_panel --no-trunc and docker service logs ${STACK}_panel"
@@ -996,8 +1156,19 @@ cat <<EOF
     Useful commands:
       docker service ls                         what's running
       docker service logs -f ${STACK}_panel        the Panel's logs
-      docker service logs ${STACK}_traefik         Traefik's (certificates)
 EOF
+[[ "$with_traefik" == yes ]] && echo "      docker service logs ${STACK}_traefik         Traefik's (certificates)"
+if [[ "$with_traefik" == no ]]; then
+  cat <<EOF
+
+    No Traefik: your own web server or proxy serves the Panel. Point it at the Panel:
+      https://$domain  ->  http://127.0.0.1:$panel_port
+    passing the Host, X-Forwarded-For and X-Forwarded-Proto headers, and allowing uploads of
+    100 MB. An NGINX example is in the docs: https://pelican.dev/docs/panel/install/#your-own-proxy
+    Docker publishes port $panel_port on every address, and ufw doesn't filter Docker's ports:
+    block it in your provider's firewall so the Panel is only reached through your proxy.
+EOF
+fi
 if [[ -z "$domain" ]]; then
   cat <<EOF
 
@@ -1007,7 +1178,21 @@ if [[ -z "$domain" ]]; then
     or set PANEL_DOMAIN and LE_EMAIL in $env_file and run $dir/deploy.sh.
 EOF
 fi
-if [[ "$with_wings" == yes && -z "$wings_domain" ]]; then
+if [[ "$with_wings" == yes && "$with_traefik" == no ]]; then
+  cat <<EOF
+
+    Wings is installed; it starts once it has a configuration:
+      1. Have your proxy serve Wings' own domain${wings_domain:+ ($wings_domain)} with HTTPS and forward it to
+         http://127.0.0.1:8080, with WebSocket upgrades (the server console uses them).
+      2. In the Panel: Admin > Nodes > Create, with that domain as the FQDN, SSL (HTTPS),
+         "Behind Proxy", port 443 for the Panel to connect to and 8080 for Wings to listen on.
+      3. Copy the node's configuration to /etc/pelican/config.yml (or run its Auto Deploy
+         command). Your proxy handles HTTPS, so in that file api.port is 8080 and
+         api.ssl.enabled is false. Then: systemctl start wings
+      4. Players' SFTP uses port 2022, and game servers the ports you allocate: open them
+         in your provider's firewall too.
+EOF
+elif [[ "$with_wings" == yes && -z "$wings_domain" ]]; then
   cat <<EOF
 
     Wings is installed; it starts once it has a configuration:
