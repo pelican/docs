@@ -143,7 +143,7 @@ export const sponsors: Sponsor[] = [
   },
   {
     name: 'DreamHost',
-    href: 'https://www.dreamhost.com/hosting/vps/pelican/',
+    href: 'https://click.dreamhost.com/SH1B8',
     logo: '/img/homepage/sponsor/dreamhost-logo-darkmode.png',
     width: 1088,
     height: 233,
