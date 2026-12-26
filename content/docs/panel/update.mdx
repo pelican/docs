@@ -109,10 +109,13 @@ There are three ways to update, one per tab below: the Docker image (if you inst
         sudo php artisan storage:link
         ```
 
-        ### Cache components
+        ### Publish assets and cache components
+
+        Composer ran without your plugins, so publish their assets now that they load normally.
 
         ```sh
         sudo php artisan optimize:clear
+        sudo php artisan filament:assets
         sudo php artisan filament:optimize
         ```
 

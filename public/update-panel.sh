@@ -377,6 +377,8 @@ fi
 
 echo "Optimizing..."
 php artisan optimize:clear
+# Composer ran filament:upgrade without plugins, and rsync removed the assets they had published.
+php artisan filament:assets
 php artisan filament:optimize
 
 if [[ ! -e public/storage ]]; then
