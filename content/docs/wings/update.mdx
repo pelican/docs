@@ -26,12 +26,18 @@ Updating Wings is a painless process and should take less than a minute to compl
         ```
     </TabItem>
     <TabItem value="Manual update">
-        First, download the updated wings binary into `/usr/local/bin`. You will need to stop Wings briefly.
+        Download Wings to a temporary file and replace the binary only after the download succeeds. The running service keeps using the old binary until you restart it.
 
         ```sh
-        sudo systemctl stop wings
-        sudo curl -L -o /usr/local/bin/wings "https://github.com/pelican/wings/releases/latest/download/wings_linux_$([[ "$(uname -m)" == "x86_64" ]] && echo "amd64" || echo "arm64")"
-        sudo chmod u+x /usr/local/bin/wings
+        (
+          set -e
+          tmp=$(sudo mktemp /usr/local/bin/.wings.XXXXXXXX)
+          trap 'sudo rm -f "$tmp"' EXIT
+          sudo curl -fL -o "$tmp" "https://github.com/pelican/wings/releases/latest/download/wings_linux_$([ "$(uname -m)" = "x86_64" ] && echo "amd64" || echo "arm64")"
+          sudo test -s "$tmp"
+          sudo chmod 755 "$tmp"
+          sudo mv -f "$tmp" /usr/local/bin/wings
+        )
         ```
     </TabItem>
 </Tabs>

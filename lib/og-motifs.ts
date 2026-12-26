@@ -137,7 +137,7 @@ export const DOCS_MOTIFS: Record<string, Motif> = {
     kind: 'code',
     label: 'sh',
     lang: 'sh',
-    lines: ['sudo mkdir -p /etc/pelican /var/run/wings', 'sudo chmod u+x /usr/local/bin/wings', 'sudo wings --debug', 'sudo systemctl enable --now wings'],
+    lines: ['sudo mkdir -p /etc/pelican /var/run/wings', 'sudo wings --debug', 'sudo systemctl daemon-reload', 'sudo systemctl enable --now wings'],
   },
   'wings/optional-config': {
     kind: 'code',
