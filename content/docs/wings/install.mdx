@@ -79,8 +79,15 @@ run the commands below, which will create the base directory and download the wi
 
 ```sh
 sudo mkdir -p /etc/pelican /var/run/wings
-sudo curl -L -o /usr/local/bin/wings "https://github.com/pelican/wings/releases/latest/download/wings_linux_$([[ "$(uname -m)" == "x86_64" ]] && echo "amd64" || echo "arm64")"
-sudo chmod u+x /usr/local/bin/wings
+(
+  set -e
+  tmp=$(sudo mktemp /usr/local/bin/.wings.XXXXXXXX)
+  trap 'sudo rm -f "$tmp"' EXIT
+  sudo curl -fL -o "$tmp" "https://github.com/pelican/wings/releases/latest/download/wings_linux_$([ "$(uname -m)" = "x86_64" ] && echo "amd64" || echo "arm64")"
+  sudo test -s "$tmp"
+  sudo chmod 755 "$tmp"
+  sudo mv -f "$tmp" /usr/local/bin/wings
+)
 ```
 
 ### Configure
