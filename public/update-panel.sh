@@ -364,7 +364,9 @@ rsync -a --no-owner --no-group --delete \
 rsync -a --no-owner --no-group --ignore-existing "$tmp/stage/storage/" "$install_dir/storage/"
 
 echo "Installing Composer dependencies..."
-composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+# filament:upgrade boots the Panel before p:plugin:composer restores plugin dependencies.
+# Skip loading plugins only for Composer and its scripts.
+PANEL_PLUGIN_SAFE_MODE=1 composer install --no-dev --optimize-autoloader --no-interaction --no-progress
 
 if $needs_build; then
   echo "Building frontend assets..."

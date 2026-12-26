@@ -92,8 +92,11 @@ There are three ways to update, one per tab below: the Docker image (if you inst
 
         ### Update Dependencies
 
+        Enable plugin safe mode for this command so the Panel can start before Composer restores the dependencies for your plugins.
+        The next step loads plugins normally.
+
         ```sh
-        sudo COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader
+        sudo COMPOSER_ALLOW_SUPERUSER=1 PANEL_PLUGIN_SAFE_MODE=1 composer install --no-dev --optimize-autoloader
         ```
 
         <Admonition type="info">
