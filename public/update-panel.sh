@@ -385,11 +385,13 @@ fi
 echo "Updating database..."
 php artisan migrate --seed --force
 
+# Run before fixing ownership so file-cache entries written by queue:restart aren't left owned by root.
+php artisan queue:restart
+
 echo "Setting permissions..."
 chmod -R 755 "$install_dir"/storage/* "$install_dir"/bootstrap/cache || echo "WARNING: chmod failed"
 chown -R "$owner:$group" "$install_dir" || echo "WARNING: chown failed"
 
-php artisan queue:restart
 php artisan up
 in_maintenance=false
 
